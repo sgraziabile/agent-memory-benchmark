@@ -738,6 +738,41 @@ any L2b number; otherwise the defect is the prompt/protocol, not the retriever.
 
 ---
 
+## 9.7 Status 2026-11-17 — bridge T3 moved to its own session (contamination fix)
+
+`document_multihop_bridge_01` T3 ("which asset is the west-aisle cooling loop?")
+ran inside `s2`, the same thread as the composed probe whose answer already names
+the identifier. Measured in run `20261117_172821` (L2b, 9/10):
+
+| Turn | L2b | L2a |
+|---|---|---|
+| T2 (composed) | **4/4 · F4** — 2 calls, hop 2 retrieved, answer `QMV-T3R8-4402` | 2/4 · F0 |
+| T3 (hop 1) | **1/2 · F0** — `retrieval_call_count == 0`, answered from context | 2/2 · F4 — re-retrieved it mechanically |
+
+So the pin `must_retrieve_chunk asset_registry_01` was scoring "did you search a
+second time", not "can you retrieve hop 1": the agent that correctly declined to
+query was penalised, while L2a passed only because it retrieves on every turn.
+That single assertion is the whole difference between 9/10 and 10/10.
+
+**Change:** T3 now runs in `s3` (`metadata.sessions = ["s1","s2","s3"]`). Probe
+text and assertions are untouched, so the retrieval query is byte-identical and
+the T2/T4/T5 numbers stay comparable. Two invariants were added:
+`test_the_hop1_probe_lives_outside_the_composed_probe_session` (the ratchet: T3
+and T2 must never share a thread again) and `test_declared_sessions_match_the_turns`.
+
+**Residual channel, deliberate:** T2's answer is appended as a chat episode
+(`ep_s2_t1`) and stays eligible in `s3` — that is cross-session memory, the object
+of study. The pin is chunk-level on the registry precisely so a pass still proves
+hop 1 was *retrieved*, not merely remembered.
+
+**Comparability:** every bridge run before this change (`20261111_*`,
+`20261117_172821`, `20261117_173006`) has T3 inside `s2`. Their T2 — the decisive
+probe — is unaffected; their T3 is not comparable with post-change runs.
+
+**Verification:** `pytest -q` = **850 passed** (848 + the two new invariants).
+
+---
+
 ## 10. Phase 3 (detail) — the D3 real-document corpus arm
 
 `DIFFICULTY_AUDIT.md` §A5 and the multihilo difficulty report land on the same gap: **0 of 19 cells satisfy
