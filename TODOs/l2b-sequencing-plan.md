@@ -706,6 +706,38 @@ corpus, the YAMLs or `_format_memory_block`.
 
 ---
 
+## 9.6 Status 2026-11-17 — Phase 2 shipped: `level_2b_agentic_rag` runs
+
+The agent exists, is registered and is scored by the same runner. Files:
+`agents/level_2b_agentic_rag/{__init__,graph}.py`, `agents/__init__.py`,
+`configs/prompts.yaml`, `tests/test_l2b_graph.py` (21 tests),
+`tests/test_harness_m5.py` (ratchet), `README.md`, `SPEC.md`.
+
+| Piece | As built |
+|---|---|
+| Graph | `START → agent_turn → append → END`. One node owns the loop (no cycle, no reducer), exactly as §9.1's graph decision required |
+| Tool | `retrieve_documents(query, k=5)` bound with `bind_tools`; **executed inside the node**, because it needs `configurable` (backend, session, top_k, cap) and must emit one telemetry entry per call. A `ToolNode` would hide both |
+| Model payload | Each call returns its own `_format_memory_block` block as a `ToolMessage`; the union is used for the match set and the token accounting, never injected twice. `retrieved_context_tokens` is the union (comparable with L2a) |
+| Ephemerality | Only the final `AIMessage` is returned in `messages`; intermediate `ToolMessage`s never reach the checkpointer, so a later turn cannot replay document chunks (test `test_only_the_final_answer_is_checkpointed`) |
+| Cap | `max_tool_calls` (default 3) from `configurable`; a call beyond the cap is discarded, its id is answered with a budget-exhausted `ToolMessage`, and the model answers unbound. `tool_call_cap_hit` records it |
+| Telemetry | `retrieval_calls[i] = {call_index, tool, query, k, chunk_ids, episodes, top_score, context_chars, context_tokens, latency_ms, tool_latency_ms, embedding_latency_ms, embedding_tokens}`; `retrieved_memories` = union; `retrieval_context_tokens_gross` = Σ per-call tokens |
+| Blank query | Recorded with `chunk_ids: []` and no backend hit — a wasted iteration stays visible instead of vanishing |
+| Prompt | `agentic_retrieval` = `baseline_react` **verbatim** plus one appended guideline about the tool (the minimal diff requested); `baseline_react` remains the isolation arm |
+| Degradation | No backend → plain completion + zeroed telemetry; a model without tool support → warning and every probe F0, never a crash |
+
+**Verification.** `pytest -q` = **848 passed** (826 + 21 new graph tests + 1
+ratchet), zero skips. The alias resolves (`--level 2b` → `level_2b_agentic_rag`,
+`--level 2` still L2a only) and `--level all` includes L2b. The tool converts to
+the exact OpenAI function schema (`convert_to_openai_tool`), which is what
+`ChatOpenAI.bind_tools` sends.
+
+**Still unproven (needs a live run):** that the gateway returns `tool_calls` for
+the chosen model. Gate: run `document_split_binding_01` with
+`--prompt agentic_retrieval` and require `total_tool_calls > 0` before trusting
+any L2b number; otherwise the defect is the prompt/protocol, not the retriever.
+
+---
+
 ## 10. Phase 3 (detail) — the D3 real-document corpus arm
 
 `DIFFICULTY_AUDIT.md` §A5 and the multihilo difficulty report land on the same gap: **0 of 19 cells satisfy

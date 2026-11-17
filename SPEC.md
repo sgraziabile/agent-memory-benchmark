@@ -60,10 +60,13 @@ agent-memory-benchmark/
 │   ├── level_1_working_memory/     # L1: Memoria de trabajo intra-hilo (MemorySaver)
 │   │   ├── __init__.py
 │   │   └── graph.py
-│   └── level_2_episodic_rag/       # L2: Memoria episódica cross-thread (Naive RAG)
+│   ├── level_2_episodic_rag/       # L2: Memoria episódica cross-thread (Naive RAG)
+│   │   ├── __init__.py
+│   │   ├── graph.py                # retrieve → model → append
+│   │   └── backends/               # Contrato EpisodicMemoryBackend + VectorMemoryBackend
+│   └── level_2b_agentic_rag/       # L2b: L2 + recuperación agéntica (tool loop acotado)
 │       ├── __init__.py
-│       ├── graph.py                # retrieve → model → append
-│       └── backends/               # Contrato EpisodicMemoryBackend + VectorMemoryBackend
+│       └── graph.py                # agent_turn (≤ max_tool_calls) → append
 ├── outputs/
 │   ├── runs/                       # Resultados crudos (JSON), consolidados (CSV) y resúmenes (MD)
 │   └── by_theme/                   # Snapshot histórico congelado (ya no se regenera)
@@ -83,6 +86,7 @@ El arnés evalúa agentes a través de cinco niveles progresivos donde cada nive
 | **L0** | `level_0_reactive` | Ninguno (*Stateless*) | Baseline amnésico; solo dispone del turno actual. | ✅ Implementado |
 | **L1** | `level_1_working_memory` | `MemorySaver` (*Checkpointer*) | Memoria de trabajo **intra-hilo** (`thread_id`); pierde el contexto entre sesiones. | ✅ Implementado |
 | **L2** | `level_2_episodic_rag` | Memoria Episódica Acumulativa (*Naive RAG*) | Persistencia **inter-sesión** (*cross-thread*) **append-only** (sin edición ni borrado) sobre backend **VectorDB** (el backend `.md`/BM25 queda fuera de alcance). Ingesta dos canales: turnos de chat e **ingesta de documentos** (§5). | ✅ Implementado (backend `vector`) |
+| **L2b** | `level_2b_agentic_rag` | Igual que L2 + recuperación **agéntica** | Mismo store, mismo corpus y mismo bloque de memoria content-only que L2; la única variable es la **estrategia de recuperación**: el modelo decide cuándo buscar, puede reformular con un identificador intermedio y está acotado por `--max-tool-calls` (default 3). Es un eje de *estrategia*, no un *tier* de memoria: se invoca con `--level 2b`. | ✅ Implementado |
 | **L3** | `level_3_reflective_memory` | Memoria con Mutación (CRUD) y Reflexión | Incorpora operadores de actualización/eliminación y un mecanismo *LLM-as-a-Judge* para resolver contradicciones ($A$ vs. $\neg A$). | 🔲 Planificado |
 | **L4** | `level_4_belief_state` | Estado de Creencias Estructurado | Representación simbólica/estructurada de hechos y reglas con operadores explícitos de revisión de creencias. | 🔲 Planificado |
 
