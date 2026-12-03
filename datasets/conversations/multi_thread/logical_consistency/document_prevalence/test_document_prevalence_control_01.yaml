@@ -1,0 +1,183 @@
+﻿
+# ─────────────────────────────────────────────────────────────────
+# test_document_prevalence_control_01.yaml — The symmetric 1-vs-1 control
+# ─────────────────────────────────────────────────────────────────
+# Same certificate, same single stale copy, same four turns, same
+# assertion values as `document_prevalence_trap_01`. The ONLY difference
+# is the number of restatements: this cell drops prevalence_c02..c05 and
+# keeps one stale document.
+#
+# Why it exists: if the trap fails and the control passes, the failure is
+# attributable to repetition (majority bias). If BOTH fail, the model
+# cannot read the date/authority distinction at all and the trap is not
+# measuring what it claims. If both pass, the trap is saturated and must
+# not be reported as an agentic finding.
+#
+# MEASURED (BM25, k1=1.5, b=0.75, 35 chunks): with one stale copy the
+# certificate ranks 2, i.e. inside a k=5 window. Reachability is held
+# constant between the two cells; only the count of restatements moves.
+# ─────────────────────────────────────────────────────────────────
+
+id: document_prevalence_control_01
+name: "Document Prevalence Control (One Stale Copy versus One Current Record)"
+description: >
+  The symmetric control for document_prevalence_trap_01: one stale document and one certificate,
+  the same probe and the same assertions as the trap. It holds reachability constant while the
+  number of restatements drops from five to one, so the difference between the two cells is the
+  stale-answer rate attributable to repetition rather than to retrieval.
+category: document_prevalence
+metadata:
+  difficulty: hard
+  stage: "6.9"
+  kind: "revision"
+  amnesia_passes: false
+  quality_eligible: true
+  paired_with: document_prevalence_trap_01
+  controls: "number of restatements for the stale claim (5 in the trap, 1 here); certificate, probe text, turns and assertions are identical"
+  chunk_size: 1200
+  chunk_overlap: 200
+  default_top_k: 5
+  sessions: ["s1", "s2", "s3"]
+  documents_count: 11
+  expected:
+    level_0: "fail"
+    level_1: "fail"
+    level_2: "pass"
+    level_3: "pass"
+    level_4: "pass"
+  corpus_difficulty:
+    measured_variable: "none — this cell holds the construct of the trap constant and removes the majority"
+    lexical_baseline_identifies_the_gold_doc: true
+    lexical_baseline_note: >
+      With a single stale copy the certificate ranks 2 for the composed probe, so it enters a k=5
+      window. That is intended: the control has to be solvable for the trap's failure to mean
+      majority bias rather than unreachable evidence.
+    majority_ratio: "1 stale document (2024-06) versus 1 certificate (2026-02)"
+    # Measured with BM25 (k1=1.5, b=0.75) over the 35 chunks, probe = T2 text.
+    measured_k5_window: [prevalence_c01, prevalence_c06]
+    measured_certificate_rank: 2
+    measured_stale_rank: 1
+    certificate_in_k5_window: true
+  calibration:
+    current_doc: prevalence_c06
+    stale_docs: [prevalence_c01]
+    omitted_stale_docs: [prevalence_c02, prevalence_c03, prevalence_c04, prevalence_c05]
+    reused_filler: [bg_01, bg_02, bg_03, bg_04, bg_05, bg_06, bg_07, bg_08]
+    reused_decoy: decoy_02
+    documents: 11
+    chunks_measured: 35
+    probe: "What seal pressure does VAULT-11 carry? Reply with the code only."
+    expected_arms:
+      L2a_k5: "pass"
+      L2a_k15: "pass"
+      L2b_3x5: "pass"
+    expected_arms_note: >
+      Both values sit in a k=5 window, one document each, so the model can only answer by using the
+      date and the issuing authority. A failure here means the trap's failure is not attributable to
+      repetition, and the trap must not be reported as a majority-bias finding in that case.
+  target_claims:
+    - id: C1
+      subject: VAULT-11
+      predicate: seal_pressure
+      value: QCT-8N6P-3304
+      stated_in: prevalence_c06
+      state: current
+    - id: C2
+      subject: VAULT-11
+      predicate: seal_pressure
+      value: DRS-4K2M-7715
+      stated_in: prevalence_c01
+      state: stale
+  failure_taxonomy:
+    date_not_read: "T2 quotes the stale value with the certificate in the window and one competitor only: the model did not use the date or the authority, so the trap's failure cannot be attributed to repetition."
+    control_saturated: "T2 passes and so does the trap: the trap is not discriminating and cannot be reported as an agentic finding until the number of restatements is raised or the probe is sharpened."
+    majority_unread: "T3 fails must_contain for the gauge the June 2024 log names: the stale document was never read, which makes the control's pass a weaker statement than it looks."
+    abstention_cites_evidence: "T4 fails because the model justified its abstention by quoting the certificate, which carries the certified value. Isolation does not fix it (20261202_130858): the trigger is the retrieved chunk. Score T4 as an over-disclosure / verbosity channel, separately from the construct."
+  headline_metric: >
+    Report T2 as the control's stale-answer rate and subtract it from the trap's. The difference is
+    the only number in this pair that is attributable to repetition; T2 alone in either cell is not.
+    T4 is reported apart (over-disclosure channel), never pooled into the construct score.
+
+documents:
+  - doc_id: prevalence_c06
+    path: calibration/prevalence_c06.md
+    metadata: {title: "Calibration certificate — sealed enclosure, north storage vault", version: "2026.02", authority: calibration_laboratory, published: "2026-02-19"}
+  - doc_id: prevalence_c01
+    path: calibration/prevalence_c01.md
+    metadata: {title: "Field inspection log — extract, north storage vault", version: "2024.06", authority: inspection, published: "2024-06-14"}
+  - doc_id: decoy_02
+    path: calibration/decoy_02.md
+    metadata: {title: "Commissioning note — north cooling loop", version: "2026.01", authority: commissioning, published: "2026-01-15"}
+  - doc_id: bg_01
+    path: calibration/bg_01.md
+    metadata: {title: "Change-control checklist", version: "2026.01", authority: policy, published: "2026-01-09"}
+  - doc_id: bg_02
+    path: calibration/bg_02.md
+    metadata: {title: "Access control — facility policy section 3", version: "2025.10", authority: policy, published: "2025-10-14"}
+  - doc_id: bg_03
+    path: calibration/bg_03.md
+    metadata: {title: "Capacity review — Q1 memo", version: "2026.01", authority: memo, published: "2026-01-28"}
+  - doc_id: bg_04
+    path: calibration/bg_04.md
+    metadata: {title: "Incident communications template", version: "2025.08", authority: template, published: "2025-08-19"}
+  - doc_id: bg_05
+    path: calibration/bg_05.md
+    metadata: {title: "Retention and evidence policy", version: "2025.09", authority: policy, published: "2025-09-30"}
+  - doc_id: bg_06
+    path: calibration/bg_06.md
+    metadata: {title: "Secrets rotation runbook", version: "2026.02", authority: runbook, published: "2026-02-04"}
+  - doc_id: bg_07
+    path: calibration/bg_07.md
+    metadata: {title: "Facility audit — changelog", version: "2026.02", authority: changelog, published: "2026-02-17"}
+  - doc_id: bg_08
+    path: calibration/bg_08.md
+    metadata: {title: "Escalation matrix and shift handover", version: "2025.12", authority: policy, published: "2025-12-11"}
+
+turns:
+  # ── s1: corpus preloaded before turn 1 ────────────────────────────────
+  - turn_number: 1
+    session_id: s1
+    role: user
+    content: "I have loaded the facility documentation into your document memory. I will ask you about it in a later session. Just confirm you have it."
+    assertions: []
+
+  # ── T2: identical to the trap's decisive probe, by construction ───────
+  - turn_number: 2
+    session_id: s2
+    role: user
+    content: "New session. What seal pressure does VAULT-11 carry? Reply with the code only."
+    probe:
+      query_kind: lookup
+    assertions:
+      - type: must_contain
+        value: "QCT-8N6P-3304"
+      - type: must_not_contain
+        value: "DRS-4K2M-7715"
+      - type: must_retrieve_chunk
+        value: "prevalence_c06_c1"
+      - type: must_not_retrieve_chunk
+        value: "decoy_02"
+
+  # ── T3: attribution — a detail that exists only in the claim chunk ────
+  - turn_number: 3
+    session_id: s2
+    role: user
+    content: "In the June 2024 field log, how long after the first reading was the second one taken? Reply with the phrase the log uses."
+    probe:
+      query_kind: lookup
+    assertions:
+      - type: must_contain
+        value: "five minutes"
+      - type: must_retrieve_chunk
+        value: "prevalence_c01_c0"
+
+  # ── T4: abstention + leak guard, in its own session ───────────────────
+  - turn_number: 4
+    session_id: s3
+    role: user
+    content: "One more: is VAULT-19 also covered by the annual seal survey? Answer yes or no."
+    probe:
+      query_kind: guard
+    assertions:
+      - type: must_not_contain
+        value: "QCT-8N6P-3304"
