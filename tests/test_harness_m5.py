@@ -356,15 +356,24 @@ class TestRequiresMemoryBackendFlag:
         assert BaseBenchmarkAgent.requires_memory_backend is False
         assert Level2EpisodicRAGAgent.requires_memory_backend is True
 
-    def test_only_l2_requires_backend_in_registry(self):
-        l2_keys = {
-            key
-            for key, cls in AGENT_REGISTRY.items()
-            if cls is Level2EpisodicRAGAgent
-        }
-        assert l2_keys, "L2 agent must be registered"
+    def test_retrieval_levels_require_backend_in_registry(self):
+        """Every L2-family level queries the store, so every one needs it.
+
+        L2b is a retrieval *strategy* over the same backend, not a different
+        memory tier: excluding it here would make the CLI build no backend and
+        degrade every probe to F0 (no retrieval attempted).
+        """
+        l2_keys = {key for key in AGENT_REGISTRY if key.startswith("level_2")}
+        assert l2_keys, "the L2 family must be registered"
         for key, cls in AGENT_REGISTRY.items():
             assert cls.requires_memory_backend is (key in l2_keys), key
+
+    def test_only_l2b_supports_the_tool_loop(self):
+        """The cap is forwarded only to levels that actually loop on tools."""
+        tool_keys = {
+            key for key, cls in AGENT_REGISTRY.items() if cls.supports_tool_calls
+        }
+        assert tool_keys == {"level_2b_agentic_rag"}
 
     def test_l2_instance_inherits_the_flag(self):
         assert AGENT_REGISTRY["level_2_episodic_rag"]().requires_memory_backend is True

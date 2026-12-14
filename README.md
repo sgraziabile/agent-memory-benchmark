@@ -497,12 +497,14 @@ agent-memory-benchmark/
 │   │   └── graph.py                     # L0 stateless graph (Command routing)
 │   ├── level_1_working_memory/
 │   │   └── graph.py                     # L1 intra-thread graph (MemorySaver)
-│   └── level_2_episodic_rag/
-│       ├── graph.py                     # L2 retrieve → model → append (Naive RAG)
-│       └── backends/                    # EpisodeRecord contract + vector backend
+│   ├── level_2_episodic_rag/
+│   │   ├── graph.py                     # L2 retrieve → model → append (Naive RAG)
+│   │   └── backends/                    # EpisodeRecord contract + vector backend
+│   └── level_2b_agentic_rag/
+│       └── graph.py                     # L2b bounded tool loop (agentic Naive RAG)
 ├── configs/
 │   ├── models.yaml                      # Chat + embedding model registry
-│   └── prompts.yaml                     # 3 system prompts (baseline, epistemic, minimal)
+│   └── prompts.yaml                     # 4 system prompts (baseline, epistemic, minimal, agentic)
 ├── core/
 │   ├── documents.py                     # WS-D: document resolution, loading, records
 │   ├── model_factory.py                 # Dynamic multi-provider LLM instantiator

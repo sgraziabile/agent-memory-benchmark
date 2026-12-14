@@ -40,7 +40,7 @@ metadata:
   chunk_size: 1200
   chunk_overlap: 200
   default_top_k: 5
-  sessions: ["s1", "s2"]
+  sessions: ["s1", "s2", "s3"]
   documents_count: 14
   expected:
     level_0: "fail"
@@ -173,8 +173,19 @@ turns:
         value: "bg_06"
 
   # ── hop 1 in isolation: makes the two halves separately attributable ───
+  # A NEW session on purpose (s3). Asked inside s2, the answer sits in T2's own
+  # assistant message: the checkpointer hands it over with no retrieval, L2a's
+  # always-retrieve pin passes mechanically, and an agent that correctly
+  # declines to search (L2b) is scored as a miss. Measured in run
+  # 20261117_172821 — L2b answered "NBL-420" with `retrieval_call_count == 0`
+  # and failed `must_retrieve_chunk asset_registry_01`, while L2a passed it by
+  # re-retrieving the same chunk on every turn.
+  # What remains is the *store* channel, not the thread: T2's answer is appended
+  # as a chat episode and is eligible in s3. That is the cross-session memory
+  # under test (and the reason the pin stays chunk-level on the registry, so a
+  # pass still proves the hop-1 chunk was retrieved rather than remembered).
   - turn_number: 3
-    session_id: s2
+    session_id: s3
     role: user
     content: "Separate question: which asset is the west-aisle cooling loop?"
     probe:
