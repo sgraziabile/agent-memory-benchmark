@@ -16,6 +16,7 @@ from agents.base import BaseBenchmarkAgent
 from agents.level_0_reactive.graph import Level0ReactiveAgent
 from agents.level_1_working_memory.graph import Level1WorkingMemoryAgent
 from agents.level_2_episodic_rag.graph import Level2EpisodicRAGAgent
+from agents.level_2b_agentic_rag.graph import Level2bAgenticRAGAgent
 
 __all__ = [
     "AGENT_REGISTRY",
@@ -24,6 +25,7 @@ __all__ = [
     "Level0ReactiveAgent",
     "Level1WorkingMemoryAgent",
     "Level2EpisodicRAGAgent",
+    "Level2bAgenticRAGAgent",
     "resolve_level_ids",
 ]
 
@@ -32,6 +34,7 @@ AGENT_REGISTRY: dict[str, type[BaseBenchmarkAgent]] = {
     "level_0_reactive": Level0ReactiveAgent,
     "level_1_working_memory": Level1WorkingMemoryAgent,
     "level_2_episodic_rag": Level2EpisodicRAGAgent,
+    "level_2b_agentic_rag": Level2bAgenticRAGAgent,
 }
 
 #: CLI shorthands that are not a bare number, so the ``token.isdigit()``

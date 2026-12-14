@@ -4,7 +4,7 @@
 Pins the contract introduced with ``document_multihop_bridge_01`` and its
 in-context twin ``in_context_bridge_01``:
 
-1. the scenario loads, spans two sessions and declares the document corpus;
+1. the scenario loads, spans three sessions and declares the document corpus;
 2. the corpus is big enough for retrieval to be selective and small enough
    that the competitors survive the ``top_k`` window (35-70 chunks);
 3. the description occurs in exactly one chunk and the identifier in exactly
@@ -147,10 +147,26 @@ class TestScenarioShape:
     def test_loads_and_matches_its_file_name(self, scenario):
         assert scenario.id == BRIDGE_ID
 
-    def test_two_sessions_so_a_checkpointer_cannot_answer_it(self, scenario):
+    def test_three_sessions_so_a_checkpointer_cannot_answer_any_probe(self, scenario):
         sessions = {t.session_id for t in scenario.turns}
-        assert sessions == {"s1", "s2"}
+        assert sessions == {"s1", "s2", "s3"}
         assert [t.turn_number for t in scenario.turns] == [1, 2, 3, 4, 5]
+
+    def test_the_hop1_probe_lives_outside_the_composed_probe_session(self, scenario):
+        """T3 must not share a thread with T2.
+
+        T2's answer names the identifier ("NBL-420"), so a same-session T3 is
+        answered from the checkpoint with zero retrieval: L2a's
+        always-retrieve pin passes mechanically while an agent that correctly
+        declines to search is scored as a miss (run 20261117_172821). A new
+        session makes the hop-1 probe require retrieval for every arm.
+        """
+        assert _turn(scenario, 2).session_id != _turn(scenario, 3).session_id
+
+    def test_declared_sessions_match_the_turns(self, scenario):
+        declared = set(scenario.metadata["sessions"])
+        assert declared == {t.session_id for t in scenario.turns}
+        assert len(declared) > 1, "a single-session bridge could be answered in context"
 
     def test_declares_the_document_corpus(self, scenario):
         assert DOC_BAND[0] <= len(scenario.documents) <= DOC_BAND[1]

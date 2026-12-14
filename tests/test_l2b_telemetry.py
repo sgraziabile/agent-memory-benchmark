@@ -15,8 +15,9 @@ contract exists so that a single ``results.json`` can explain an L2b failure:
 * **No-tool is a state, not an error** — a turn that never retrieves reports
   ``retrieval_call_count == 0`` and an efficiency of ``None`` (undefined), not
   ``0.0``.
-* **``--level 2b``** resolves through the registry, so it fails cleanly today
-  and works the moment the agent is registered.
+* **``--level 2b``** resolves through the registry (the agent is registered as
+  of 2026-11-17); unregistering the target restores the ordinary clean error,
+  which is what the alias indirection buys.
 * **Query-guarded pins (F1)** — a probe may declare ``query_must_contain``;
   only calls whose query carried those tokens can satisfy the pin, which is
   what separates "searched for the wrong thing" from "the retriever missed it".
@@ -414,10 +415,15 @@ class TestLevelAlias:
         """``--level 2`` must not drag ``level_2b`` along."""
         assert resolve_level_ids("2") == ["level_2_episodic_rag"]
 
-    def test_unregistered_alias_fails_cleanly(self):
-        """Until the L2b agent exists, ``2b`` reports the normal error."""
-        if "level_2b_agentic_rag" in AGENT_REGISTRY:
-            pytest.skip("L2b is registered; the alias now resolves")
+    def test_unregistered_alias_fails_cleanly(self, monkeypatch):
+        """The alias resolves *through* the registry, with no special case.
+
+        Removing the target must bring back the ordinary "not implemented or
+        unknown" error — that is what keeps ``--level 2b`` honest if the agent
+        is ever unregistered again.
+        """
+        monkeypatch.delitem(AGENT_REGISTRY, "level_2b_agentic_rag")
+
         with pytest.raises(ValueError, match="Available levels"):
             resolve_level_ids("2b")
 

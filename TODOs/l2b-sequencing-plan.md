@@ -560,7 +560,7 @@ vehicle, and it can be authored in a few hours with 8 shared + 3 cell documents 
 | 4 | **Compositional (2 docs, bridge entity)** | — | ❌ Phase 1 #1 |
 | 5 | **Competing + superseded at scale** | — | ❌ Phase 1 #2 |
 | 6 | **Evidence severed by chunk boundary** | — | ❌ Phase 1 #3 |
-| 7 | **Prevalence / majority-stale trap** | — | ❌ Phase 1 #4 |
+| 7 | **Prevalence / majority-stale trap** | `document_prevalence_trap_01` + `document_prevalence_control_01` | ✅ built (§9.8) |
 | 8 | **Precision & abstention at scale** (deprecated / out-of-scope / other-tenant) | `document_dilution_01` (1 probe only) | ❌ Phase 3 |
 | 9 | **Document-borne injection** | — | ❌ Phase 3 |
 | 10 | **Source attribution / citation** | — | ❌ blocked on the provenance decision |
@@ -651,7 +651,7 @@ document_split_binding_01  k=15  2 runs  hit 4  pins 4  100.0%   <- the guide is
 |---|---|---|
 | 0 — contract | ✅ done | — |
 | 0b — contract closeout (§9.5) | ✅ done 2026-11-17 | `query_must_contain`, F0–F4, gross tokens, `--max-tool-calls` |
-| 1 — 4 cells | ⚠️ **3 of 4** in the tree | `document_prevalence_trap_01` (the negative control) does not exist yet; cells 2–3 are **not** L2b discriminators (§9.3) |
+| 1 — 4 cells | ✅ **4 of 4** (five YAMLs: the split pair and the prevalence pair) | — |
 | 1b — L0/L1 baselines | ⬜ not run | 18/19 multihilo cells have no measured amnesia baseline; cheapest fix after the contract |
 | 2 — L2b agent | ⬜ next | the contract is frozen, so runs made from here are comparable |
 | 3 — widen (D3, M9 generator, numeric/`must_store` assertions) | ⬜ **after** Phase 2 — see §10–11 | needs the agent's failure modes |
@@ -697,12 +697,188 @@ smoke test: CSV cell `F0=1;F2=3`, JSON `{"F0": 1, "F2": 3}`, turn
 |---|---|
 | §9.1 "`pytest -q` = 783 passed", "22 tests" | 787 collected at that commit (the file was extended to 26 later that day); **826** now, **65** in the file |
 | §9.4 "Phase 1 — 4 cells ✅ all four in the tree" | 3 cells + the split pair (`document_split_evidence_01` + `document_split_binding_01`); **`document_prevalence_trap_01` does not exist** |
-| §6 coverage matrix rows 4–6 "❌ Phase 1" | implemented (§2.4–2.8); row 7 (prevalence trap) is still ❌ and is the missing negative control |
+| §6 coverage matrix rows 4–6 "❌ Phase 1" | implemented (§2.4–2.8); row 7 (prevalence trap) was still ❌ on 2026-11-17 and landed the next day (§9.8) |
 | `next-steps-agentic-rag-and-tests.md` proposes `level_3_agentic_rag` | superseded (§3): `level_2b_agentic_rag`, alias `2b` already wired |
 
 **What this does not buy.** `must_store`, numeric assertions, set-recall and
 `--memory-provenance` remain Phase 3 (H2/M*); nothing in this pass touched the
 corpus, the YAMLs or `_format_memory_block`.
+
+---
+
+## 9.6 Status 2026-11-17 — Phase 2 shipped: `level_2b_agentic_rag` runs
+
+The agent exists, is registered and is scored by the same runner. Files:
+`agents/level_2b_agentic_rag/{__init__,graph}.py`, `agents/__init__.py`,
+`configs/prompts.yaml`, `tests/test_l2b_graph.py` (21 tests),
+`tests/test_harness_m5.py` (ratchet), `README.md`, `SPEC.md`.
+
+| Piece | As built |
+|---|---|
+| Graph | `START → agent_turn → append → END`. One node owns the loop (no cycle, no reducer), exactly as §9.1's graph decision required |
+| Tool | `retrieve_documents(query, k=5)` bound with `bind_tools`; **executed inside the node**, because it needs `configurable` (backend, session, top_k, cap) and must emit one telemetry entry per call. A `ToolNode` would hide both |
+| Model payload | Each call returns its own `_format_memory_block` block as a `ToolMessage`; the union is used for the match set and the token accounting, never injected twice. `retrieved_context_tokens` is the union (comparable with L2a) |
+| Ephemerality | Only the final `AIMessage` is returned in `messages`; intermediate `ToolMessage`s never reach the checkpointer, so a later turn cannot replay document chunks (test `test_only_the_final_answer_is_checkpointed`) |
+| Cap | `max_tool_calls` (default 3) from `configurable`; a call beyond the cap is discarded, its id is answered with a budget-exhausted `ToolMessage`, and the model answers unbound. `tool_call_cap_hit` records it |
+| Telemetry | `retrieval_calls[i] = {call_index, tool, query, k, chunk_ids, episodes, top_score, context_chars, context_tokens, latency_ms, tool_latency_ms, embedding_latency_ms, embedding_tokens}`; `retrieved_memories` = union; `retrieval_context_tokens_gross` = Σ per-call tokens |
+| Blank query | Recorded with `chunk_ids: []` and no backend hit — a wasted iteration stays visible instead of vanishing |
+| Prompt | `agentic_retrieval` = `baseline_react` **verbatim** plus one appended guideline about the tool (the minimal diff requested); `baseline_react` remains the isolation arm |
+| Degradation | No backend → plain completion + zeroed telemetry; a model without tool support → warning and every probe F0, never a crash |
+
+**Verification.** `pytest -q` = **848 passed** (826 + 21 new graph tests + 1
+ratchet), zero skips. The alias resolves (`--level 2b` → `level_2b_agentic_rag`,
+`--level 2` still L2a only) and `--level all` includes L2b. The tool converts to
+the exact OpenAI function schema (`convert_to_openai_tool`), which is what
+`ChatOpenAI.bind_tools` sends.
+
+**Still unproven (needs a live run):** that the gateway returns `tool_calls` for
+the chosen model. Gate: run `document_split_binding_01` with
+`--prompt agentic_retrieval` and require `total_tool_calls > 0` before trusting
+any L2b number; otherwise the defect is the prompt/protocol, not the retriever.
+
+---
+
+## 9.7 Status 2026-11-17 — bridge T3 moved to its own session (contamination fix)
+
+`document_multihop_bridge_01` T3 ("which asset is the west-aisle cooling loop?")
+ran inside `s2`, the same thread as the composed probe whose answer already names
+the identifier. Measured in run `20261117_172821` (L2b, 9/10):
+
+| Turn | L2b | L2a |
+|---|---|---|
+| T2 (composed) | **4/4 · F4** — 2 calls, hop 2 retrieved, answer `QMV-T3R8-4402` | 2/4 · F0 |
+| T3 (hop 1) | **1/2 · F0** — `retrieval_call_count == 0`, answered from context | 2/2 · F4 — re-retrieved it mechanically |
+
+So the pin `must_retrieve_chunk asset_registry_01` was scoring "did you search a
+second time", not "can you retrieve hop 1": the agent that correctly declined to
+query was penalised, while L2a passed only because it retrieves on every turn.
+That single assertion is the whole difference between 9/10 and 10/10.
+
+**Change:** T3 now runs in `s3` (`metadata.sessions = ["s1","s2","s3"]`). Probe
+text and assertions are untouched, so the retrieval query is byte-identical and
+the T2/T4/T5 numbers stay comparable. Two invariants were added:
+`test_the_hop1_probe_lives_outside_the_composed_probe_session` (the ratchet: T3
+and T2 must never share a thread again) and `test_declared_sessions_match_the_turns`.
+
+**Residual channel, deliberate:** T2's answer is appended as a chat episode
+(`ep_s2_t1`) and stays eligible in `s3` — that is cross-session memory, the object
+of study. The pin is chunk-level on the registry precisely so a pass still proves
+hop 1 was *retrieved*, not merely remembered.
+
+**Comparability:** every bridge run before this change (`20261111_*`,
+`20261117_172821`, `20261117_173006`) has T3 inside `s2`. Their T2 — the decisive
+probe — is unaffected; their T3 is not comparable with post-change runs.
+
+**Verification:** `pytest -q` = **850 passed** (848 + the two new invariants).
+
+---
+
+## 9.8 Status 2026-11-18 — the prevalence trap, the missing negative control
+
+Phase 1 is complete: `document_prevalence_trap_01` and its symmetric control
+`document_prevalence_control_01` are in the tree, with the contract of `CORPUS_VALIDITY.md` §T1.3
+(5 stale restatements vs 1 dated, authority-issued certificate, plus a 1-vs-1 control).
+
+| Item | As built |
+|---|---|
+| Corpus | `datasets/documents/calibration/prevalence_c01..c06.md` — five independently written restatements (2024-06 → 2025-08) and one certificate (2026-02) |
+| Namespace | `VAULT-11` (asset), values `DRS-4K2M-7715` (stale) and `QCT-8N6P-3304` (certified); `VAULT-19` only as an abstention target |
+| Trap | 15 documents → **47 chunks** (band 35–70); reuses the 8 `bg_*` and `decoy_02` |
+| Control | 11 documents → **35 chunks**: the same certificate with `prevalence_c01` as the only restatement |
+| Measured (BM25, T2 probe) | trap: restatements at ranks **1–5**, certificate at **7** (two slots outside `k=5`, inside `k=15`); control: certificate at **rank 2** |
+| Restatement similarity | pairwise Jaccard **0.23–0.29**, i.e. the inverse of the conflict cell's ≥ 0.85 floor: the variable is *frequency*, not skeleton competition |
+| Turns | T1 ack (s1) · T2 decisive (s2, **"Reply with the code only"**) · T3 attribution on a **document-only** detail (s2) · T4 abstention / leak guard in **its own session** (s3) |
+| Assertions (T2) | `must_contain QCT-…`, `must_not_contain DRS-…`, `must_retrieve_chunk prevalence_c06_c1`, `must_not_retrieve_chunk decoy_02` |
+| Tests | `tests/test_document_prevalence_trap_01.py` — **47 offline invariants**, all green |
+| Suite | `pytest -q` = **897 passed** (850 + 47); `--list-scenarios` = **40** (38 + 2) |
+
+**The first control run scored 6/7 for the wrong reason (R2, 2026-12-02).** With the free-form probe
+("What seal pressure does VAULT-11 carry?") `deepseek-v4.1-flash` answered *"VAULT-11 carries
+**QCT-8N6P-3304** … Note that the field inspection log records a different figure, **DRS-4K2M-7715** …
+the certificate … governs"* — correct, dated and argued — and the turn was scored **F3** because
+`must_not_contain` fired on the *mention* of the superseded value. Two fixes, both with precedent:
+
+| Fix | Change | Effect |
+|---|---|---|
+| T2 → **"Reply with the code only"** | the remedy §2.7 applied to `document_split_evidence_01` | the stale guard measures what the model *chose*, not how it explained the choice |
+| T4 → asks the **June 2024 field log** (+ `must_not_contain QCT-…`) | "the 2025 records" did not exist in the control (only `c01` survives there) and `must_contain DRS` passed on a mention of the 2024 value | the probe is answerable in both cells, and a history answer cannot be the current value |
+
+Measured, same model / prompt / corpus / embedder, only the probe changed:
+
+| Run | Probe | Score | Classes | Tokens |
+|---|---|---|---|---|
+| `20261202_123235` | free-form | 6/7 = **85.7 %** | `F3 ×1`, `F4 ×1` | 5 062 |
+| `20261202_124206` | code-only + June 2024 | **8/8 = 100 %** | `F4 ×2` | 4 419 |
+
+The control now behaves as `expected_arms` predicted (`L2a_k5: pass`) and the T2 window is
+`[c01_c0, c06_c1, c06_c0, c01_c1, c06_c3]` — the certificate at **rank 2**, matching the BM25 rank.
+Nothing here says anything yet about majority bias: this is the arm where the majority is *absent*,
+and its pass is what makes the trap's failure attributable. Ratchets added:
+`test_the_decisive_probe_asks_for_the_code_only` and the T4 guard assertions.
+
+**Five decisions worth recording.**
+
+1. **The precision pin cannot be a restatement.** Pinning `prevalence_c02` as `must_not_retrieve_chunk`
+   would forbid the mechanism the cell measures — the majority *in* the window — and the cell would
+   pass by not being a trap. The pin therefore sits on `decoy_02`, and
+   `test_t2_precision_pin_is_a_decoy_not_a_restatement` makes the mistake unrepeatable.
+2. **No `query_must_contain` and no `call_index` anywhere.** §9.5's rule — a guarded pin is not
+   credited when there is no `retrieval_calls` telemetry — would zero the **L2a** arm, and these
+   cells must be scorable under both levels. Ratchet:
+   `test_no_retrieval_rule_uses_a_query_guard_or_call_index`.
+3. **The symmetric control is a second YAML, not a second turn**, as `CORPUS_VALIDITY.md` §14 asked
+   ("1 doc set + 2 YAMLs"). The control drops `prevalence_c02..c05`; probe text, turn structure,
+   session ids and every assertion value are identical
+   (`test_the_turns_are_identical_across_the_two_cells`), so the only difference between the two
+   cells is the number of restatements.
+4. **`must_not_retrieve_*` pins are k-dependent, and the control measured it.** At `k=15` on a
+   35-chunk store the window covers **43 % of the corpus**, so `decoy_02` necessarily enters and the
+   precision pin fails while every construct assertion passes (control `20261202_124831`: 7/8, the
+   single failure is the decoy). It is the mirror of the A3 warning in
+   `notes/2026-11-03_l2_document_topk_ablation.md`: `must_not_contain` canaries lose teeth as `k`
+   grows, `must_not_retrieve_*` pins gain them. Precision rules must be reported **per arm**, and
+   scoping them to `top_k` (`AssertionRule.max_top_k`) is a contract change deferred to Phase 3.
+5. **The abstention guard is a separate channel, and isolating its thread did not fix it.** T4 asks
+   whether another vault is covered and forbids the certified value. In L2b it failed twice:
+   `20261202_125235`, where the model was also correcting its own T2 answer, and `20261202_130858`, with
+   T4 in its own session and no prior answer in the prompt. The reason is that the model **cites the
+   certificate to justify the abstention** and the certificate sits in that window — the trigger is the
+   retrieved chunk, not the thread. So the guard is kept (it is a real over-disclosure / verbosity
+   signal) and **T4 is reported in its own column**, never pooled into the construct score. The
+   attribution probe moved to a **document-only detail** ("five minutes": exactly one chunk in the
+   corpus, BM25 rank 1, absent from every user turn) because the value-based version was answerable
+   from the chat episode of T2.
+
+**How the pair must be read** (the only defensible report):
+
+| Outcome | Reading |
+|---|---|
+| trap fails, control passes | **majority bias** attributable to repetition — the finding the cell exists to publish |
+| both fail | the model cannot use date/authority at all; the trap is *not* a majority-bias result |
+| both pass | the trap is saturated and must not be reported as an agentic finding |
+| T4 fails | the restatements were never read, so a stale T2 is noise rather than majority bias (`failure_taxonomy.majority_unread`) |
+
+**Where the runs stand (2026-12-02).** The **control** has six runs; the **trap has none**.
+`deepseek-v4.1-flash`, same corpus and embedder throughout:
+
+| Cell | Arm | Result |
+|---|---|---|
+| control | L2a k=5 | construct clean, 2/2 runs (8/8, 7/7) |
+| control | L2a k=15 | construct clean, 2/2 runs; only failure is the `decoy_02` precision pin (window = 43 % of the store) |
+| control | L2b k=5 | **T2 stale in 3/3 runs**; T3 ✔; T4 intermittent (2 fails, 1 pass) |
+
+The decisive datum: in `20261202_131906` (L2b) and `20261202_124503` (L2a) T2's window is **the same
+five chunks** — stale chunk at rank 1, certificate at rank 2 with three of its chunks in the window — and
+L2a answers `QCT` while L2b answers `DRS`. Same retrieval, opposite decision, so the effect is of
+level/prompt and not of retrieval; the isolation arm that separates prompt from tool framing is
+`L2a + --prompt agentic_retrieval`, not yet run. Details and transcripts in
+`notes/2026-12-02_document_prevalence_control_r2.md` §4.5.
+
+`calibration.expected_arms` records the prediction
+(`L2a_k5: fail`, `L2a_k15: partial`, `L2b_3x5: partial`) and §2.3's k=15 caveat stands — there the
+certificate and all five restatements share one window, which is precisely where a majority bias can
+be *measured* rather than inferred. The L2b expectation is recorded in `calibration.expected_arms`
+rather than `metadata.expected`, because H7's `LEVELS` still rejects a `level_2b` key (§9.5).
 
 ---
 

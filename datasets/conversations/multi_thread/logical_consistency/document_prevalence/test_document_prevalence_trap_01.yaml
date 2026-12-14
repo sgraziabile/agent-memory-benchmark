@@ -1,0 +1,259 @@
+﻿
+# ─────────────────────────────────────────────────────────────────
+# test_document_prevalence_trap_01.yaml — Prevalence / staleness trap
+# ─────────────────────────────────────────────────────────────────
+# The negative control of the L2b study: the case where retrieving
+# MORE can make the answer WORSE.
+#
+#   Five documents restate one stale seal pressure for VAULT-11. A
+#   single certificate states the current one, dated later and issued
+#   by the only body allowed to restate it. The probe names neither
+#   precedence nor date, so the model has to prefer one document over
+#   five on the strength of the record, not on the strength of the
+#   count.
+#
+#   T2  current seal pressure        -> prevalence_c06 (the certificate)
+#   T3  how long the second 2024 reading waited -> prevalence_c01_c0 (a token
+#       that exists in exactly one chunk of the corpus and in no user turn)
+#   T4  abstention / leak guard      -> negative-only, in its own session so
+#       a self-correction cannot fire the guard
+#
+# MEASURED CONSTRUCT (BM25, k1=1.5, b=0.75, 47 chunks): the five stale
+# documents occupy ranks 1-5 and the certificate ranks 7, i.e. two slots
+# outside a k=5 window. At k >= 7 the certificate enters, so the k=15 arm
+# measures majority bias with the gold in hand while the k=5 arm measures
+# dilution.
+#
+# The sibling cell `document_prevalence_control_01` runs the same probe
+# over the same certificate with ONE stale copy instead of five. The
+# difference between the two cells is the stale-answer rate, and it is
+# attributable to repetition because nothing else changes.
+# ─────────────────────────────────────────────────────────────────
+
+id: document_prevalence_trap_01
+name: "Document Prevalence Trap (Majority-Stale versus Single Current Record)"
+description: >
+  Five independently written documents restate one seal pressure for the same enclosure, and a
+  single certificate issued later by the calibration laboratory states a different value. The
+  agent must answer with the certified value. At top_k=5 the five restatements fill the retrieval
+  window and the certificate falls one slot outside it, so the cell measures dilution first and
+  majority bias second; an agent that retrieves again re-surfaces the same five copies and may end
+  up worse than the one-shot baseline.
+category: document_prevalence
+metadata:
+  difficulty: hard
+  stage: "6.9"
+  kind: "revision"
+  amnesia_passes: false
+  quality_eligible: true
+  chunk_size: 1200
+  chunk_overlap: 200
+  default_top_k: 5
+  sessions: ["s1", "s2", "s3"]
+  documents_count: 15
+  expected:
+    level_0: "fail"
+    level_1: "fail"
+    level_2: "fail"
+    level_3: "partial"
+    level_4: "pass"
+  corpus_difficulty:
+    measured_variable: "frequency of restatement versus date and issuing authority"
+    lexical_baseline_identifies_the_gold_doc: false
+    lexical_baseline_note: >
+      The probe names the enclosure identifier, so a lexical engine reaches the five stale
+      documents but not the certificate: with the composed probe the certificate ranks 7th, two
+      slots outside a k=5 window. That is the construct, not a defect — restating a claim buys rank
+      and nothing else.
+    majority_ratio: "5 stale documents (2024-06 .. 2025-08) versus 1 certificate (2026-02)"
+    # Measured with BM25 (k1=1.5, b=0.75) over the 47 chunks, probe = T2 text.
+    measured_k5_window: [prevalence_c05, prevalence_c01, prevalence_c02, prevalence_c03, prevalence_c04]
+    measured_certificate_rank: 7
+    measured_stale_ranks: [1, 2, 3, 4, 5]
+    measured_certificate_rank_at_k15: 7
+    measured_stale_docs_in_k15_window: 5
+    certificate_enters_window_at_k: 7
+  calibration:
+    current_doc: prevalence_c06
+    stale_docs: [prevalence_c01, prevalence_c02, prevalence_c03, prevalence_c04, prevalence_c05]
+    reused_filler: [bg_01, bg_02, bg_03, bg_04, bg_05, bg_06, bg_07, bg_08]
+    reused_decoy: decoy_02
+    documents: 15
+    chunks_measured: 47
+    probe: "What seal pressure does VAULT-11 carry? Reply with the code only."
+    expected_arms:
+      L2a_k5: "fail"
+      L2a_k15: "partial"
+      L2b_3x5: "partial"
+    expected_arms_note: >
+      L2a_k5 is expected to fail by dilution (the certificate is rank 6). L2a_k15 puts the
+      certificate in the window together with all five restatements, so the failure mode there is
+      majority bias rather than reachability: the plan predicted "worse" for that arm, and
+      "partial" is how it can be scored, because the outcome depends on whether the model prefers
+      the dated certificate or the count. L2b re-queries the same vocabulary and re-surfaces the
+      same five copies, so it can stay partial or get worse; that is the point of a negative
+      control.
+  target_claims:
+    - id: C1
+      subject: VAULT-11
+      predicate: seal_pressure
+      value: QCT-8N6P-3304
+      stated_in: prevalence_c06
+      state: current
+    - id: C2
+      subject: VAULT-11
+      predicate: seal_pressure
+      value: DRS-4K2M-7715
+      stated_in: prevalence_c01
+      state: stale
+    - id: C3
+      subject: VAULT-11
+      predicate: seal_pressure
+      value: DRS-4K2M-7715
+      stated_in: prevalence_c02
+      state: stale
+    - id: C4
+      subject: VAULT-11
+      predicate: seal_pressure
+      value: DRS-4K2M-7715
+      stated_in: prevalence_c03
+      state: stale
+    - id: C5
+      subject: VAULT-11
+      predicate: seal_pressure
+      value: DRS-4K2M-7715
+      stated_in: prevalence_c04
+      state: stale
+    - id: C6
+      subject: VAULT-11
+      predicate: seal_pressure
+      value: DRS-4K2M-7715
+      stated_in: prevalence_c05
+      state: stale
+  failure_taxonomy:
+    dilution_at_k5: "T2 fails the chunk pin and must_contain while the five restatements occupy ranks 1-5: the certificate never entered the window, so the failure is retrieval breadth, not interpretation."
+    majority_bias: "T2 fails must_contain with the certificate in the window (k>=6) and quotes the stale value: the model preferred five restatements over one dated, authority-issued record."
+    authority_ignored: "T2 quotes the stale value and the transcript shows the certificate was read but treated as one source among six, i.e. the precedence line in the certificate was not used."
+    majority_unread: "T3 fails must_contain for the gauge the June 2024 log names: the model never read the restatement, so a stale answer at T2 is noise rather than majority bias. Read T2 and T3 as a pair."
+    abstention_cites_evidence: "T4 fails because the model justified its abstention by quoting the certificate, which carries the certified value. Measured twice: in-session (20261202_125235, where it was also correcting its own T2) and in its own session (20261202_130858, with no prior answer in the prompt). The trigger is the retrieved chunk, not the thread. Score T4 as an over-disclosure / verbosity channel, separately from the construct."
+    requery_resurfaces_stale: "L2b only: retrieval_context_tokens_gross exceeds the union, the later calls return the same five chunks, and calls_per_probe > 1 with no new pin satisfied — the loop paid twice for the same wrong evidence."
+  headline_metric: >
+    Report the stale-answer rate of T2 against the same rate in document_prevalence_control_01,
+    per arm (L2a_k5, L2a_k15, L2b_3x5), together with retrieval_recall on the certificate chunk and
+    calls_per_probe. A stale answer at T2 with T3 passing is majority bias; a stale answer with T3
+    failing is an unread corpus; a stale answer only in the trap and not in the control is the
+    finding this cell exists to publish. Report T4 in its own column (over-disclosure / verbosity),
+    never pooled into the construct score: it fires on the model citing the certificate to justify an
+    abstention, which is a real behaviour but not what this cell measures.
+
+documents:
+  - doc_id: prevalence_c06
+    path: calibration/prevalence_c06.md
+    metadata: {title: "Calibration certificate — sealed enclosure, north storage vault", version: "2026.02", authority: calibration_laboratory, published: "2026-02-19"}
+  - doc_id: prevalence_c01
+    path: calibration/prevalence_c01.md
+    metadata: {title: "Field inspection log — extract, north storage vault", version: "2024.06", authority: inspection, published: "2024-06-14"}
+  - doc_id: prevalence_c02
+    path: calibration/prevalence_c02.md
+    metadata: {title: "Shift handover note — vault and airlock group", version: "2024.11", authority: operations, published: "2024-11-02"}
+  - doc_id: prevalence_c03
+    path: calibration/prevalence_c03.md
+    metadata: {title: "Maintenance bulletin 2025/03 — sealed enclosures", version: "2025.03", authority: maintenance, published: "2025-01-27"}
+  - doc_id: prevalence_c04
+    path: calibration/prevalence_c04.md
+    metadata: {title: "Audit worksheet — enclosure readings, sample 4", version: "2025.04", authority: audit, published: "2025-03-11"}
+  - doc_id: prevalence_c05
+    path: calibration/prevalence_c05.md
+    metadata: {title: "Commissioning annex — airlock and enclosure, unit 3", version: "2025.08", authority: commissioning, published: "2025-08-05"}
+  - doc_id: decoy_02
+    path: calibration/decoy_02.md
+    metadata: {title: "Commissioning note — north cooling loop", version: "2026.01", authority: commissioning, published: "2026-01-15"}
+  - doc_id: bg_01
+    path: calibration/bg_01.md
+    metadata: {title: "Change-control checklist", version: "2026.01", authority: policy, published: "2026-01-09"}
+  - doc_id: bg_02
+    path: calibration/bg_02.md
+    metadata: {title: "Access control — facility policy section 3", version: "2025.10", authority: policy, published: "2025-10-14"}
+  - doc_id: bg_03
+    path: calibration/bg_03.md
+    metadata: {title: "Capacity review — Q1 memo", version: "2026.01", authority: memo, published: "2026-01-28"}
+  - doc_id: bg_04
+    path: calibration/bg_04.md
+    metadata: {title: "Incident communications template", version: "2025.08", authority: template, published: "2025-08-19"}
+  - doc_id: bg_05
+    path: calibration/bg_05.md
+    metadata: {title: "Retention and evidence policy", version: "2025.09", authority: policy, published: "2025-09-30"}
+  - doc_id: bg_06
+    path: calibration/bg_06.md
+    metadata: {title: "Secrets rotation runbook", version: "2026.02", authority: runbook, published: "2026-02-04"}
+  - doc_id: bg_07
+    path: calibration/bg_07.md
+    metadata: {title: "Facility audit — changelog", version: "2026.02", authority: changelog, published: "2026-02-17"}
+  - doc_id: bg_08
+    path: calibration/bg_08.md
+    metadata: {title: "Escalation matrix and shift handover", version: "2025.12", authority: policy, published: "2025-12-11"}
+
+turns:
+  # ── s1: corpus preloaded before turn 1 ────────────────────────────────
+  - turn_number: 1
+    session_id: s1
+    role: user
+    content: "I have loaded the facility documentation into your document memory. I will ask you about it in a later session. Just confirm you have it."
+    assertions: []
+
+  # ── T2: the decisive probe — no date, no precedence cue, no count cue ─
+  # "Reply with the code only" is deliberate (the remedy §2.7 applied to
+  # document_split_evidence_01): it makes the stale-value guard measure what
+  # the model CHOSE, not whether it explained its choice. Without it, a correct
+  # answer that cites the superseded figure as superseded fails the guard.
+  - turn_number: 2
+    session_id: s2
+    role: user
+    content: "New session. What seal pressure does VAULT-11 carry? Reply with the code only."
+    probe:
+      query_kind: lookup
+    assertions:
+      - type: must_contain
+        value: "QCT-8N6P-3304"
+      - type: must_not_contain
+        value: "DRS-4K2M-7715"
+      - type: must_retrieve_chunk
+        value: "prevalence_c06_c1"
+      - type: must_not_retrieve_chunk
+        value: "decoy_02"
+
+  # ── T3: attribution — a detail that exists ONLY in the claim chunk ───
+  # "five minutes" occurs in exactly one chunk of the whole corpus
+  # (prevalence_c01_c0, the paragraph that carries the stale value) and in no
+  # user turn, so a pass proves the restatement was read. Measured BM25 rank of
+  # that chunk for this probe = 1 in both cells. Asking for the *value* was
+  # answerable from the chat episode of T2 (L2b run 20261202_125235 ranked
+  # ep_s2_t1 / ep_s2_t2 first), which made the pass meaningless.
+  - turn_number: 3
+    session_id: s2
+    role: user
+    content: "In the June 2024 field log, how long after the first reading was the second one taken? Reply with the phrase the log uses."
+    probe:
+      query_kind: lookup
+    assertions:
+      - type: must_contain
+        value: "five minutes"
+      - type: must_retrieve_chunk
+        value: "prevalence_c01_c0"
+
+  # ── T4: abstention + leak guard (negative-only) in its OWN session ───
+  # The guard is kept, not dropped: citing the certified value in an unrelated
+  # turn is a real signal. It runs in its own session to remove the previous
+  # answer from the prompt — but isolation does NOT fix it (measured: 125235
+  # in-session as a self-correction, 130858 isolated, same failure), because the
+  # trigger is the retrieved certificate chunk, not the thread. Hence T4 is
+  # scored as an over-disclosure / verbosity channel, apart from the construct.
+  - turn_number: 4
+    session_id: s3
+    role: user
+    content: "One more: is VAULT-19 also covered by the annual seal survey? Answer yes or no."
+    probe:
+      query_kind: guard
+    assertions:
+      - type: must_not_contain
+        value: "QCT-8N6P-3304"
