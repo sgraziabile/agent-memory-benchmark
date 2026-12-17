@@ -1,4 +1,10 @@
-import type { ScenarioRunEntry, ScenarioRunPageResult, RunSort } from "./types";
+import type {
+  ScenarioGroup,
+  ScenarioGroupPageResult,
+  ScenarioRunEntry,
+  ScenarioRunPageResult,
+  RunSort,
+} from "./types";
 
 /**
  * Pure query helpers over the scenario-grouped run index: level filter,
@@ -108,6 +114,8 @@ export type ScenarioRunQueryInput = {
   levels?: string[];
   /** Substring filter over `scenario_id` (case-insensitive). */
   scenario?: string;
+  /** Exact scenario filter (used to load one expanded scenario's runs). */
+  scenarioExact?: string;
   sort?: string;
   page?: number | string;
   pageSize?: number | string;
@@ -141,6 +149,9 @@ export function queryScenarioRunIndex(
     if (scenarioQuery !== "" && !entry.scenario_id.toLowerCase().includes(scenarioQuery)) {
       return false;
     }
+    if (query.scenarioExact && entry.scenario_id !== query.scenarioExact) {
+      return false;
+    }
     return true;
   });
   const scenarioTotals: Record<string, number> = {};
@@ -161,4 +172,94 @@ export function queryScenarioRunIndex(
     scenarioTotals,
   };
 }
+
+export type ScenarioGroupQueryInput = {
+  levels?: string[];
+  /** Substring filter over `scenario_id` (case-insensitive). */
+  scenario?: string;
+  page?: number | string;
+  pageSize?: number | string;
+};
+
+/**
+ * Collapsed scenario headers for the expandable run list: one group per
+ * scenario matching the level / search filters, with its run count, levels
+ * seen and newest run dir. Paginated over scenarios; the runs themselves are
+ * fetched per scenario when the user expands it (`scenarioExact`).
+ */
+export function queryScenarioGroups(
+  entries: ScenarioRunEntry[],
+  query: ScenarioGroupQueryInput = {},
+): ScenarioGroupPageResult {
+  const levels = allLevels(entries);
+  const selected = Array.isArray(query.levels)
+    ? Array.from(new Set(query.levels.filter((l) => levels.includes(l))))
+    : [];
+  const scenarioQuery = (query.scenario ?? "").trim().toLowerCase();
+  const pageSize = Math.min(
+    RUN_PAGE_SIZE_MAX,
+    Math.max(1, toFiniteInt(query.pageSize, RUN_PAGE_SIZE_DEFAULT)),
+  );
+  const page = Math.max(0, toFiniteInt(query.page, 0));
+  const filtered = entries.filter((entry) => {
+    if (selected.length > 0 && !entry.levels.some((l) => selected.includes(l))) {
+      return false;
+    }
+    if (scenarioQuery !== "" && !entry.scenario_id.toLowerCase().includes(scenarioQuery)) {
+      return false;
+    }
+    return true;
+  });
+  const levelSets = new Map<string, Set<string>>();
+  const groups = new Map<string, ScenarioGroup>();
+  for (const entry of filtered) {
+    let group = groups.get(entry.scenario_id);
+    if (!group) {
+      group = {
+        scenario_id: entry.scenario_id,
+        scenario_name: entry.scenario_name,
+        theme: entry.theme,
+        category: entry.category,
+        runCount: 0,
+        levels: [],
+        lastDir: null,
+        lastTimestamp: null,
+      };
+      groups.set(entry.scenario_id, group);
+      levelSets.set(entry.scenario_id, new Set());
+    }
+    group.runCount += 1;
+    const set = levelSets.get(entry.scenario_id);
+    if (set) {
+      for (const level of entry.levels) set.add(level);
+    }
+    if (group.lastDir == null || entry.dir > group.lastDir) {
+      group.lastDir = entry.dir;
+      group.lastTimestamp = entry.lastTimestamp;
+    }
+  }
+  for (const group of groups.values()) {
+    const set = levelSets.get(group.scenario_id);
+    group.levels = set
+      ? Array.from(set).sort((a, b) => levelRank(a) - levelRank(b) || a.localeCompare(b))
+      : [];
+  }
+  const sortedGroups = Array.from(groups.values()).sort((a, b) =>
+    a.scenario_id.localeCompare(b.scenario_id),
+  );
+  const allScenarios = new Set(entries.map((entry) => entry.scenario_id)).size;
+  const start = page * pageSize;
+  const slice = sortedGroups.slice(start, start + pageSize);
+  return {
+    groups: slice,
+    page,
+    pageSize,
+    total: sortedGroups.length,
+    all: allScenarios,
+    hasMore: start + slice.length < sortedGroups.length,
+    levels,
+    entriesTotal: filtered.length,
+  };
+}
+
 

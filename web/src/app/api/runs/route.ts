@@ -20,6 +20,7 @@ export async function GET(req: Request) {
   const result = queryScenarioRunIndex(listScenarioRunIndex(), {
     levels,
     scenario: sp.get("scenario") ?? undefined,
+    scenarioExact: sp.get("scenarioExact") ?? undefined,
     sort: sp.get("sort") ?? undefined,
     page: sp.get("page") ?? undefined,
     pageSize: sp.get("pageSize") ?? undefined,

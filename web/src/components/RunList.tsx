@@ -2,8 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { RunSort, ScenarioRunEntry, ScenarioRunPageResult } from "@/lib/types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  RunSort,
+  ScenarioGroup,
+  ScenarioGroupPageResult,
+  ScenarioRunEntry,
+  ScenarioRunPageResult,
+} from "@/lib/types";
 import { SORT_OPTIONS } from "@/lib/run-query";
 import { cx, formatFraction, formatTokens, formatUsd, shortLevel } from "@/lib/format";
 
@@ -89,19 +95,136 @@ function EntryRow({
   );
 }
 
-export function RunList({ initial }: { initial: ScenarioRunPageResult }) {
+/**
+ * Expanded content of one scenario: fetches its runs lazily
+ * (`/api/runs?scenarioExact=...`) when the scenario is opened, and refetches
+ * when the level filter or the sort criterion changes.
+ */
+function ScenarioRunsPanel({
+  scenarioId,
+  levels,
+  sort,
+  selected,
+  onToggle,
+  onSelectAll,
+}: {
+  scenarioId: string;
+  levels: string[];
+  sort: RunSort;
+  selected: Set<string>;
+  onToggle: (dir: string) => void;
+  onSelectAll: (dirs: string[]) => void;
+}) {
+  const [entries, setEntries] = useState<ScenarioRunEntry[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const levelsKey = levels.join(",");
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError(null);
+    const params = new URLSearchParams();
+    params.set("scenarioExact", scenarioId);
+    params.set("page", "0");
+    params.set("pageSize", "100");
+    params.set("sort", sort);
+    if (levelsKey !== "") params.set("levels", levelsKey);
+    fetch(`/api/runs?${params.toString()}`, { cache: "no-store" })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data: ScenarioRunPageResult) => {
+        if (!alive) return;
+        setEntries(data.items);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setError(`No se pudieron cargar las corridas (${String(err)}).`);
+        setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [scenarioId, levelsKey, sort, reloadTick]);
+
+  if (error) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 px-4 py-4 text-xs text-red-400">
+        {error}
+        <button type="button" onClick={() => setReloadTick((t) => t + 1)} className="underline hover:text-red-300">
+          Reintentar
+        </button>
+      </div>
+    );
+  }
+  if (entries == null) {
+    return <div className="px-4 py-4 text-xs text-zinc-500">Cargando corridas…</div>;
+  }
+  if (entries.length === 0) {
+    return (
+      <div className="px-4 py-4 text-xs text-zinc-500">
+        Este escenario no tiene corridas con los niveles seleccionados.
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2 px-3 pb-3 sm:px-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] text-zinc-500">
+        <span>
+          {entries.length} corrida(s){loading ? " · actualizando…" : ""}
+        </span>
+        <button
+          type="button"
+          onClick={() => onSelectAll(entries.map((e) => e.dir))}
+          className="rounded-md border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-300 hover:border-sky-500 hover:text-sky-300"
+        >
+          Seleccionar todas ({entries.length})
+        </button>
+      </div>
+      <div className="overflow-x-auto scroll-thin rounded-lg border border-zinc-800">
+        <table className="w-full min-w-[1180px] text-left text-xs">
+          <thead className="bg-zinc-900 text-[10px] uppercase tracking-wider text-zinc-400">
+            <tr>
+              <th className="w-8 px-3 py-2" />
+              {["Corrida", "Modelos", "Niveles", "Prompt", "Tuplas", "Pass rate", "Recall", "Errores", "Tokens", "Costo", ""].map((h) => (
+                <th key={h} className="whitespace-nowrap px-2.5 py-2 font-semibold">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-800/70">
+            {entries.map((entry) => (
+              <EntryRow
+                key={`${entry.scenario_id}|${entry.dir}`}
+                entry={entry}
+                checked={selected.has(entry.dir)}
+                onToggle={() => onToggle(entry.dir)}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+export function RunList({ initial }: { initial: ScenarioGroupPageResult }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [levelFilter, setLevelFilter] = useState<string[]>([]);
   const [sort, setSort] = useState<RunSort>("date_desc");
   const [scenarioInput, setScenarioInput] = useState("");
   const [scenarioQuery, setScenarioQuery] = useState("");
-  const [items, setItems] = useState<ScenarioRunEntry[]>(initial.items);
+  const [groups, setGroups] = useState<ScenarioGroup[]>(initial.groups);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(initial.page);
   const [hasMore, setHasMore] = useState(initial.hasMore);
   const [total, setTotal] = useState(initial.total);
   const [allCount, setAllCount] = useState(initial.all);
-  const [scenarioTotals, setScenarioTotals] = useState<Record<string, number>>(initial.scenarioTotals);
+  const [entriesTotal, setEntriesTotal] = useState(initial.entriesTotal);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const levels = initial.levels;
@@ -118,8 +241,8 @@ export function RunList({ initial }: { initial: ScenarioRunPageResult }) {
     return () => clearTimeout(timer);
   }, [scenarioInput]);
 
-  const loadPage = useCallback(
-    async (opts: { page: number; replace: boolean; levels: string[]; sort: RunSort; scenario: string }) => {
+  const loadGroups = useCallback(
+    async (opts: { page: number; replace: boolean; levels: string[]; scenario: string }) => {
       const seq = ++requestSeq.current;
       loadingRef.current = true;
       setLoading(true);
@@ -128,22 +251,22 @@ export function RunList({ initial }: { initial: ScenarioRunPageResult }) {
         const params = new URLSearchParams();
         params.set("page", String(opts.page));
         params.set("pageSize", String(pageSizeRef.current));
-        params.set("sort", opts.sort);
         if (opts.levels.length > 0) params.set("levels", opts.levels.join(","));
         if (opts.scenario !== "") params.set("scenario", opts.scenario);
-        const res = await fetch(`/api/runs?${params.toString()}`, { cache: "no-store" });
+        const res = await fetch(`/api/scenarios?${params.toString()}`, { cache: "no-store" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as ScenarioRunPageResult;
+        const data = (await res.json()) as ScenarioGroupPageResult;
         if (seq !== requestSeq.current) return; // superseded by a newer query
-        setItems((prev) => (opts.replace ? data.items : [...prev, ...data.items]));
-        setScenarioTotals(data.scenarioTotals ?? {});
+        setGroups((prev) => (opts.replace ? data.groups : [...prev, ...data.groups]));
         setPage(data.page);
         setHasMore(data.hasMore);
         setTotal(data.total);
         setAllCount(data.all);
+        setEntriesTotal(data.entriesTotal);
+        if (opts.replace) setExpanded(new Set());
       } catch (err) {
         if (seq === requestSeq.current) {
-          setError(`No se pudieron cargar las corridas (${String(err)}).`);
+          setError(`No se pudieron cargar los escenarios (${String(err)}).`);
         }
       } finally {
         if (seq === requestSeq.current) {
@@ -155,32 +278,40 @@ export function RunList({ initial }: { initial: ScenarioRunPageResult }) {
     [],
   );
 
-  // Re-query from page 0 whenever filters or sort change.
+  // Re-query from page 0 whenever the level filter or the search changes.
   useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false;
       return;
     }
-    void loadPage({ page: 0, replace: true, levels: levelFilter, sort, scenario: scenarioQuery });
-  }, [levelFilter, sort, scenarioQuery, loadPage]);
+    void loadGroups({ page: 0, replace: true, levels: levelFilter, scenario: scenarioQuery });
+  }, [levelFilter, scenarioQuery, loadGroups]);
 
-  // Infinite scroll: fetch the next page when the sentinel enters the viewport.
+  // Infinite scroll over the scenario list.
   useEffect(() => {
     const node = sentinelRef.current;
     if (!node || !hasMore) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting) && !loadingRef.current) {
-          void loadPage({ page: page + 1, replace: false, levels: levelFilter, sort, scenario: scenarioQuery });
+          void loadGroups({ page: page + 1, replace: false, levels: levelFilter, scenario: scenarioQuery });
         }
       },
       { rootMargin: "400px 0px" },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [hasMore, page, levelFilter, sort, scenarioQuery, loadPage]);
+  }, [hasMore, page, levelFilter, scenarioQuery, loadGroups]);
 
-  const toggle = (dir: string) =>
+  const toggleScenario = (scenarioId: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(scenarioId)) next.delete(scenarioId);
+      else next.add(scenarioId);
+      return next;
+    });
+
+  const toggleRun = (dir: string) =>
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(dir)) next.delete(dir);
@@ -188,16 +319,19 @@ export function RunList({ initial }: { initial: ScenarioRunPageResult }) {
       return next;
     });
 
+  const selectAllRuns = (dirs: string[]) =>
+    setSelected((prev) => new Set([...prev, ...dirs]));
+
   const toggleLevel = (level: string) =>
     setLevelFilter((prev) =>
       prev.includes(level) ? prev.filter((l) => l !== level) : [...prev, level],
     );
 
   const retry = () => {
-    if (items.length === 0) {
-      void loadPage({ page: 0, replace: true, levels: levelFilter, sort, scenario: scenarioQuery });
+    if (groups.length === 0) {
+      void loadGroups({ page: 0, replace: true, levels: levelFilter, scenario: scenarioQuery });
     } else {
-      void loadPage({ page: page + 1, replace: false, levels: levelFilter, sort, scenario: scenarioQuery });
+      void loadGroups({ page: page + 1, replace: false, levels: levelFilter, scenario: scenarioQuery });
     }
   };
 
@@ -207,88 +341,69 @@ export function RunList({ initial }: { initial: ScenarioRunPageResult }) {
     router.push(`/compare?dirs=${encodeURIComponent(dirs.join(","))}`);
   };
 
-  // Scenario groups: entries arrive sorted by scenario; a group may span pages.
-  const groups = useMemo(() => {
-    const out: { scenario: string; entries: ScenarioRunEntry[] }[] = [];
-    for (const entry of items) {
-      const last = out[out.length - 1];
-      if (last && last.scenario === entry.scenario_id) last.entries.push(entry);
-      else out.push({ scenario: entry.scenario_id, entries: [entry] });
-    }
-    return out;
-  }, [items]);
-
-  const loadedPerScenario = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const entry of items) {
-      counts[entry.scenario_id] = (counts[entry.scenario_id] ?? 0) + 1;
-    }
-    return counts;
-  }, [items]);
-
-  const table = (
-    <div className="overflow-x-auto scroll-thin rounded-xl border border-zinc-800">
-      <table className="w-full min-w-[1180px] text-left text-xs">
-        <thead className="bg-zinc-900 text-[10px] uppercase tracking-wider text-zinc-400">
-          <tr>
-            <th className="w-8 px-3 py-2" />
-            {["Corrida", "Modelos", "Niveles", "Prompt", "Tuplas", "Pass rate", "Recall", "Errores", "Tokens", "Costo", ""].map((h) => (
-              <th key={h} className="whitespace-nowrap px-2.5 py-2 font-semibold">{h}</th>
-            ))}
-          </tr>
-        </thead>
-        {groups.map((group) => {
-          const first = group.entries[0];
-          const totalForScenario = scenarioTotals[group.scenario] ?? group.entries.length;
-          const loaded = loadedPerScenario[group.scenario] ?? group.entries.length;
-          return (
-            <tbody key={group.scenario} className="divide-y divide-zinc-800/70 border-t border-zinc-800">
-              <tr className="bg-zinc-900/80">
-                <td colSpan={12} className="px-3 py-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[13px] font-semibold text-zinc-100">{group.scenario}</span>
-                    {first.scenario_name && (
-                      <span className="hidden text-[11px] text-zinc-400 lg:inline">{first.scenario_name}</span>
-                    )}
-                    {(first.theme || first.category) && (
-                      <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
-                        {first.theme ?? "—"}/{first.category ?? "—"}
-                      </span>
-                    )}
-                    <span className="ml-auto text-[11px] text-zinc-500">
-                      {totalForScenario} corrida(s){loaded < totalForScenario ? ` · ${loaded} cargadas` : ""}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setSelected((prev) => new Set([...prev, ...group.entries.map((e) => e.dir)]))}
-                      className="rounded-md border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-300 hover:border-sky-500 hover:text-sky-300"
+  const list = (
+    <div className="space-y-2">
+      {groups.map((group) => {
+        const isOpen = expanded.has(group.scenario_id);
+        return (
+          <section
+            key={group.scenario_id}
+            className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/30"
+          >
+            <button
+              type="button"
+              onClick={() => toggleScenario(group.scenario_id)}
+              aria-expanded={isOpen}
+              className="flex w-full flex-wrap items-center gap-2 px-4 py-3 text-left transition-colors hover:bg-zinc-900/70"
+            >
+              <span className="w-4 text-[11px] text-zinc-400">{isOpen ? "▾" : "▸"}</span>
+              <span className="font-mono text-[13px] font-semibold text-zinc-100">
+                {group.scenario_id}
+              </span>
+              {group.scenario_name && (
+                <span className="hidden text-[11px] text-zinc-400 xl:inline">
+                  {group.scenario_name}
+                </span>
+              )}
+              {(group.theme || group.category) && (
+                <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                  {group.theme ?? "—"}/{group.category ?? "—"}
+                </span>
+              )}
+              <span className="ml-auto flex items-center gap-2 text-[11px] text-zinc-500">
+                <span className="flex flex-wrap gap-1">
+                  {group.levels.map((l) => (
+                    <span
+                      key={l}
+                      className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300"
                     >
-                      Seleccionar cargadas
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              {group.entries.map((entry) => (
-                <EntryRow
-                  key={`${entry.scenario_id}|${entry.dir}`}
-                  entry={entry}
-                  checked={selected.has(entry.dir)}
-                  onToggle={() => toggle(entry.dir)}
+                      {shortLevel(l)}
+                    </span>
+                  ))}
+                </span>
+                <span>{group.runCount} corrida(s)</span>
+              </span>
+            </button>
+            {isOpen && (
+              <div className="border-t border-zinc-800">
+                <ScenarioRunsPanel
+                  scenarioId={group.scenario_id}
+                  levels={levelFilter}
+                  sort={sort}
+                  selected={selected}
+                  onToggle={toggleRun}
+                  onSelectAll={selectAllRuns}
                 />
-              ))}
-            </tbody>
-          );
-        })}
-        {groups.length === 0 && !loading && (
-          <tbody>
-            <tr>
-              <td colSpan={12} className="px-3 py-6 text-center text-zinc-500">
-                Sin corridas para el filtro/búsqueda actual.
-              </td>
-            </tr>
-          </tbody>
-        )}
-      </table>
+              </div>
+            )}
+          </section>
+        );
+      })}
+      {groups.length === 0 && !loading && (
+        <div className="rounded-xl border border-dashed border-zinc-700 p-8 text-center text-sm text-zinc-400">
+          Sin escenarios para el filtro/búsqueda actual.
+        </div>
+      )}
     </div>
   );
 
@@ -349,7 +464,7 @@ export function RunList({ initial }: { initial: ScenarioRunPageResult }) {
             />
           </label>
           <label className="block">
-            <span className={LBL}>Ordenar por</span>
+            <span className={LBL}>Ordenar corridas</span>
             <select
               value={sort}
               onChange={(e) => setSort(e.target.value as RunSort)}
@@ -367,11 +482,10 @@ export function RunList({ initial }: { initial: ScenarioRunPageResult }) {
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3">
         <p className="text-xs text-zinc-400">
-          Mostrando {items.length} de {total} entrada(s) escenario×corrida ·{" "}
-          {Object.keys(scenarioTotals).length} escenario(s)
+          Mostrando {groups.length} de {total} escenario(s) · {entriesTotal} corrida(s)
           {scenarioQuery !== "" ? ` · búsqueda: "${scenarioQuery}"` : ""}
           {levelFilter.length > 0 ? ` · nivel: ${levelFilter.map(shortLevel).join(", ")}` : ""} ·{" "}
-          {allCount} en total · {selected.size} corrida(s) seleccionada(s)
+          {allCount} escenario(s) en total · {selected.size} corrida(s) seleccionada(s)
         </p>
         <div className="flex items-center gap-2">
           {selected.size > 0 && (
@@ -394,12 +508,12 @@ export function RunList({ initial }: { initial: ScenarioRunPageResult }) {
         </div>
       </div>
 
-      {table}
+      {list}
 
       <div ref={sentinelRef} className="h-1" aria-hidden="true" />
       <div className="flex items-center justify-center pb-2 text-[11px] text-zinc-500">
         {loading ? (
-          <span>Cargando más corridas…</span>
+          <span>Cargando más escenarios…</span>
         ) : error ? (
           <span className="text-red-400">
             {error}{" "}
@@ -408,14 +522,15 @@ export function RunList({ initial }: { initial: ScenarioRunPageResult }) {
             </button>
           </span>
         ) : hasMore ? (
-          <span>Desplazate hacia abajo para cargar más…</span>
+          <span>Desplazate hacia abajo para cargar más escenarios…</span>
         ) : (
-          <span>— fin · {items.length} de {total} entradas —</span>
+          <span>— fin · {groups.length} de {total} escenarios —</span>
         )}
       </div>
     </div>
   );
 }
+
 
 
 

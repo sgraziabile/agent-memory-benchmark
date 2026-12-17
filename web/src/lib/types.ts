@@ -219,3 +219,33 @@ export type ScenarioRunPageResult = {
   scenarioTotals: Record<string, number>;
 };
 
+/** One scenario header of the collapsed ("expandable") run list. */
+export type ScenarioGroup = {
+  scenario_id: string;
+  scenario_name: string | null;
+  theme: string | null;
+  category: string | null;
+  runCount: number;
+  /** Levels seen across the group's runs (L0 → L2b order). */
+  levels: string[];
+  /** Newest run directory of the group (max timestamp). */
+  lastDir: string | null;
+  lastTimestamp: string | null;
+};
+
+/** Response of `GET /api/scenarios` (paginated scenario headers). */
+export type ScenarioGroupPageResult = {
+  groups: ScenarioGroup[];
+  page: number;
+  pageSize: number;
+  /** Scenarios after filters (before pagination). */
+  total: number;
+  /** All scenarios in outputs/runs (unfiltered). */
+  all: number;
+  hasMore: boolean;
+  /** Distinct levels present, ordered L0 → L2b. */
+  levels: string[];
+  /** (scenario × run) entries after filters across all groups. */
+  entriesTotal: number;
+};
+
