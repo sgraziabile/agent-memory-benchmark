@@ -43,3 +43,14 @@ datasets/documents/d16_corpus_*/
 # OS
 .DS_Store
 Thumbs.db
+
+# Web dashboard (web/) — local tooling
+web/node_modules/
+web/.next/
+web/out/
+web/next-env.d.ts
+web/*.tsbuildinfo
+
+# Job state for the web dashboard (metadata + logs; local only)
+.web-jobs/
+

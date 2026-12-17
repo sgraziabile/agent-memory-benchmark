@@ -1,0 +1,28 @@
+{
+  "name": "agent-memory-benchmark-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Next.js dashboard for the agent-memory-benchmark harness (thesis, DCIC/UNS)",
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 3000",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1 -p 3000",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "^16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "recharts": "3.11.3",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.1.18",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "postcss": "^8.5.0",
+    "tailwindcss": "4.1.18",
+    "typescript": "^5.6.0"
+  }
+}
