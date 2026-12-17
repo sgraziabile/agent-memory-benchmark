@@ -37,7 +37,8 @@ una copia de `outputs/runs` para presentar en otra máquina) y `PYTHON_BIN` (def
   **ERROR** (ámbar), **OK** (verde) y **sin aserciones** (gris); filtro "solo turnos fallidos";
   detalles de aserciones, memorias recuperadas por turno, badges de sesión (`system_event`).
 - `/experiment` — formulario con preview del comando y de la cantidad de jobs; cola secuencial
-  con log en vivo, estado/progreso, cancelación y link al run exportado.
+  con log en vivo, estado/progreso, cancelación y link al run exportado. Defaults: modelo de
+  embeddings `qwen3-embedding-0.6b` y `--embed-cache` **activado** en `outputs/embed_cache`.
 - `/compare?dirs=a,b,c` — misma vista de resultados combinando varias corridas.
 
 ## API

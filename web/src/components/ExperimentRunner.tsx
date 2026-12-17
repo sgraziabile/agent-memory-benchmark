@@ -44,8 +44,8 @@ export function ExperimentRunner() {
   const [chunkOverlap, setChunkOverlap] = useState("200");
   const [embedBatch, setEmbedBatch] = useState("8");
   const [maxToolCalls, setMaxToolCalls] = useState("3");
-  const [embeddingModel, setEmbeddingModel] = useState("");
-  const [embedCacheEnabled, setEmbedCacheEnabled] = useState(false);
+  const [embeddingModel, setEmbeddingModel] = useState("qwen3-embedding-0.6b");
+  const [embedCacheEnabled, setEmbedCacheEnabled] = useState(true);
   const [embedCacheDir, setEmbedCacheDir] = useState("outputs/embed_cache");
   const [noDocuments, setNoDocuments] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -62,7 +62,11 @@ export function ExperimentRunner() {
         const cat = data.catalog as Catalog;
         setCatalog(cat);
         setEnv((data.env ?? {}) as Record<string, boolean>);
-        setEmbeddingModel((cur) => cur || cat.embeddings[0]?.id || "");
+        setEmbeddingModel((cur) => {
+          if (cat.embeddings.some((e) => e.id === cur)) return cur;
+          const preferred = cat.embeddings.find((e) => e.id === "qwen3-embedding-0.6b");
+          return preferred?.id ?? cat.embeddings[0]?.id ?? "";
+        });
         setPrompt((cur) => (cat.prompts.some((p) => p.id === cur) ? cur : (cat.prompts[0]?.id ?? cur)));
       })
       .catch(() => { if (alive) setLoadError("No se pudo cargar el catálogo (/api/catalog)."); });
