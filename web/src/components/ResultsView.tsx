@@ -4,12 +4,15 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { RunRow } from "@/lib/types";
 import {
+  PRIMARY_SERIES_DIMS,
+  SECONDARY_SERIES_DIMS,
   SERIES_DIMS,
   aggregateKpis,
   aggregateLatency,
   aggregatePassRate,
   aggregateRecall,
   aggregateTokenProfile,
+  defaultSeriesDim,
   distinctSeries,
   scatterBySeries,
   type SeriesDim,
@@ -84,7 +87,7 @@ export function ResultsView({
     prompt: "",
     scenario: "",
   });
-  const [seriesDim, setSeriesDim] = useState<SeriesDim>("model_id");
+  const [seriesDim, setSeriesDim] = useState<SeriesDim>(() => defaultSeriesDim(rows));
 
   const options = useMemo(() => {
     const uniq = (values: Array<string | null>) =>
@@ -141,7 +144,12 @@ export function ResultsView({
   }, [passBars]);
   const heatRows = useMemo(() => passBars.data.map((d) => String(d.name)), [passBars]);
 
-  const caption = `Fuente: outputs/runs/${dirs.join(", ")}`;
+  const activeSeries = distinctSeries(filtered, seriesDim);
+  const seriesLabel = SERIES_DIMS.find((d) => d.key === seriesDim)?.label ?? seriesDim;
+  const seriesNote = `comparando por ${seriesLabel} · ${activeSeries.length} serie${
+    activeSeries.length === 1 ? ` (${activeSeries[0]})` : "s"
+  }`;
+  const caption = `Fuente: outputs/runs/${dirs.join(", ")} · ${seriesNote}`;
   const hasFilters = Object.values(filters).some((v) => v !== "");
 
   const kpiItems: Array<{ label: string; value: string; sub?: string }> = [
@@ -419,22 +427,47 @@ export function ResultsView({
             onChange={(v) => setFilters((f) => ({ ...f, scenario: v }))}
             options={options.scenarios.map((v) => ({ value: v, label: v }))}
           />
-          <label className="flex min-w-[150px] flex-col gap-1">
+          <div className="flex min-w-[280px] flex-col gap-1">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-              Serie de los gráficos
+              Comparar por (serie de los gráficos)
             </span>
-            <select
-              value={seriesDim}
-              onChange={(e) => setSeriesDim(e.target.value as SeriesDim)}
-              className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-sky-500"
-            >
-              {SERIES_DIMS.map((d) => (
-                <option key={d.key} value={d.key}>
-                  {d.label}
-                </option>
-              ))}
-            </select>
-          </label>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {PRIMARY_SERIES_DIMS.map((key) => {
+                const active = seriesDim === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSeriesDim(key)}
+                    className={cx(
+                      "rounded-md border px-2.5 py-1.5 text-xs transition-colors",
+                      active
+                        ? "border-sky-500/60 bg-sky-500/20 text-sky-200"
+                        : "border-zinc-700 bg-zinc-900 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200",
+                    )}
+                  >
+                    {SERIES_DIMS.find((d) => d.key === key)?.label ?? key}
+                  </button>
+                );
+              })}
+              <select
+                value={SECONDARY_SERIES_DIMS.includes(seriesDim) ? seriesDim : ""}
+                onChange={(e) => {
+                  if (e.target.value) setSeriesDim(e.target.value as SeriesDim);
+                }}
+                title="Otra dimensión de serie (barridos de variables)"
+                className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300 outline-none focus:border-sky-500"
+              >
+                <option value="">Otra…</option>
+                {SECONDARY_SERIES_DIMS.map((key) => (
+                  <option key={key} value={key}>
+                    {SERIES_DIMS.find((d) => d.key === key)?.label ?? key}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
           {hasFilters && (
             <button
               type="button"

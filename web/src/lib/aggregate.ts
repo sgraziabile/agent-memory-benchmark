@@ -7,14 +7,34 @@ import { shortLevel } from "./format";
  * (retrieval recall), never averaged over mixed denominators.
  */
 
-export type SeriesDim = "model_id" | "agent_level" | "prompt_id" | "top_k" | "chunk_size";
+export type SeriesDim =
+  | "model_id"
+  | "agent_level"
+  | "model_level"
+  | "prompt_id"
+  | "top_k"
+  | "chunk_size";
 
 export const SERIES_DIMS: { key: SeriesDim; label: string }[] = [
   { key: "model_id", label: "Modelo" },
   { key: "agent_level", label: "Nivel" },
+  { key: "model_level", label: "Modelo + Nivel" },
+  { key: "prompt_id", label: "Prompt" },
   { key: "top_k", label: "top_k" },
   { key: "chunk_size", label: "chunk_size" },
-  { key: "prompt_id", label: "Prompt" },
+];
+
+/** Dimensions promoted as quick "Comparar por" toggles in the UI. */
+export const PRIMARY_SERIES_DIMS: SeriesDim[] = [
+  "model_id",
+  "agent_level",
+  "model_level",
+];
+/** Dimensions offered in the secondary ("Otra…") selector (sweeps). */
+export const SECONDARY_SERIES_DIMS: SeriesDim[] = [
+  "prompt_id",
+  "top_k",
+  "chunk_size",
 ];
 
 export function seriesValue(row: RunRow, dim: SeriesDim): string {
@@ -23,6 +43,8 @@ export function seriesValue(row: RunRow, dim: SeriesDim): string {
       return row.model_id || "–";
     case "agent_level":
       return shortLevel(row.agent_level);
+    case "model_level":
+      return `${row.model_id || "–"} · ${shortLevel(row.agent_level)}`;
     case "prompt_id":
       return row.prompt_id || "–";
     case "top_k":
@@ -32,6 +54,21 @@ export function seriesValue(row: RunRow, dim: SeriesDim): string {
         ? "chunk=–"
         : `${row.chunk_size}/${row.chunk_overlap ?? "?"}`;
   }
+}
+
+/**
+ * Default "compare by" dimension for a set of rows:
+ * - several levels, one model  → compare by level (e.g. L2 vs L2b)
+ * - several models, one level  → compare by model
+ * - several models AND levels  → compare by model + level (nothing is averaged away)
+ * - otherwise                  → model
+ */
+export function defaultSeriesDim(rows: RunRow[]): SeriesDim {
+  const models = new Set(rows.map((r) => r.model_id).filter(Boolean));
+  const levels = new Set(rows.map((r) => r.agent_level).filter(Boolean));
+  if (models.size > 1 && levels.size > 1) return "model_level";
+  if (levels.size > 1) return "agent_level";
+  return "model_id";
 }
 
 export function distinctSeries(rows: RunRow[], dim: SeriesDim): string[] {

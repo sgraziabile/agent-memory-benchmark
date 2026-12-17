@@ -215,6 +215,10 @@ export function expandExperiment(
   if (mem.embedCache !== null) {
     if (typeof mem.embedCache !== "string" || mem.embedCache.trim() === "") {
       errors.push("embed_cache: dejalo vacío (off) o indicá un directorio.");
+    } else if (/^(on|true|yes|1)$/i.test(mem.embedCache.trim())) {
+      errors.push(
+        "embed_cache es un directorio, no un booleano: usá outputs/embed_cache (o vacío para desactivar).",
+      );
     }
   }
 

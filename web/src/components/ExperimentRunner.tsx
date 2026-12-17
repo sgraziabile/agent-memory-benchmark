@@ -45,7 +45,8 @@ export function ExperimentRunner() {
   const [embedBatch, setEmbedBatch] = useState("8");
   const [maxToolCalls, setMaxToolCalls] = useState("3");
   const [embeddingModel, setEmbeddingModel] = useState("");
-  const [embedCache, setEmbedCache] = useState("");
+  const [embedCacheEnabled, setEmbedCacheEnabled] = useState(false);
+  const [embedCacheDir, setEmbedCacheDir] = useState("outputs/embed_cache");
   const [noDocuments, setNoDocuments] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -86,6 +87,10 @@ export function ExperimentRunner() {
     [catalog],
   );
 
+  const embedCacheValue = embedCacheEnabled
+    ? embedCacheDir.trim() || "outputs/embed_cache"
+    : null;
+
   const request: ExperimentRequest | null = useMemo(() => {
     if (!ids) return null;
     return {
@@ -101,11 +106,11 @@ export function ExperimentRunner() {
         chunkOverlapValues: parsed.chunkOverlap.values,
         embedBatchSize: Number(embedBatch),
         maxToolCallsValues: parsed.maxToolCalls.values,
-        embedCache: embedCache.trim() === "" ? null : embedCache.trim(),
+        embedCache: embedCacheValue,
         noDocuments,
       },
     };
-  }, [ids, models, prompt, allScenarios, scenarios, levels, embeddingModel, parsed, embedBatch, embedCache, noDocuments]);
+  }, [ids, models, prompt, allScenarios, scenarios, levels, embeddingModel, parsed, embedBatch, embedCacheValue, noDocuments]);
 
   const preview = useMemo(() => (ids && request ? expandExperiment(request, ids) : null), [ids, request]);
 
@@ -342,15 +347,33 @@ export function ExperimentRunner() {
                   ))}
                 </select>
               </label>
-              <label className="block sm:col-span-2">
-                <span className={LBL}>embed_cache (opcional)</span>
-                <input
-                  value={embedCache}
-                  onChange={(e) => setEmbedCache(e.target.value)}
-                  placeholder="directorio o vacío (off)"
-                  className={cx(INPUT, "mt-1")}
-                />
-              </label>
+              <div className="block sm:col-span-2">
+                <span className={LBL}>embed_cache (caché de embeddings de ingesta)</span>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
+                    <input
+                      type="checkbox"
+                      checked={embedCacheEnabled}
+                      onChange={(e) => setEmbedCacheEnabled(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-sky-500"
+                    />
+                    --embed-cache
+                  </label>
+                  <input
+                    value={embedCacheDir}
+                    onChange={(e) => setEmbedCacheDir(e.target.value)}
+                    disabled={!embedCacheEnabled}
+                    placeholder="outputs/embed_cache"
+                    className={cx(INPUT, "flex-1 disabled:opacity-40")}
+                  />
+                </div>
+                <span className="mt-1 block text-[10px] leading-snug text-zinc-500">
+                  Es un <span className="font-semibold text-zinc-400">directorio</span>, no un booleano: al
+                  activarlo se usa el path indicado (por defecto{" "}
+                  <code className="rounded bg-zinc-900 px-1">outputs/embed_cache</code>, git-ignored).
+                  Desactivado = sin caché. Las queries nunca se cachean.
+                </span>
+              </div>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-zinc-300">
               <span className="text-[10px] uppercase tracking-wider text-zinc-500">

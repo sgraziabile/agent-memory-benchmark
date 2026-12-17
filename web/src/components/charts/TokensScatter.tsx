@@ -44,10 +44,18 @@ function PointTooltip({ active, payload }: any) {
 
 /** Pass rate vs total tokens (log x); bubble size = avg latency per turn. */
 export function TokensScatter({ series, points, colors, height = 340 }: Props) {
-  const hasAny = series.some((s) => (points[s]?.length ?? 0) > 0);
-  if (!hasAny) {
+  const xs = series
+    .flatMap((s) => (points[s] ?? []).map((p) => p.x))
+    .filter((x) => Number.isFinite(x) && x > 0);
+  if (xs.length === 0) {
     return <p className="text-sm text-zinc-500">Sin datos de tokens.</p>;
   }
+  // Log scale cannot take 0 or a degenerate domain: pad it explicitly so a
+  // single-point run (1 scenario × 1 series) still renders.
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const xDomain: [number, number] =
+    minX === maxX ? [minX / 1.5, maxX * 1.5] : [minX / 1.3, maxX * 1.3];
   return (
     <ResponsiveContainer width="100%" height={height}>
       <ScatterChart margin={{ top: 12, right: 20, bottom: 28, left: 8 }}>
@@ -57,7 +65,7 @@ export function TokensScatter({ series, points, colors, height = 340 }: Props) {
           dataKey="x"
           name="Tokens"
           scale="log"
-          domain={["auto", "auto"]}
+          domain={xDomain}
           tickFormatter={(v) => compactNumber(Number(v))}
           tick={axisTick}
           axisLine={axisLine}

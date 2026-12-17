@@ -27,8 +27,12 @@ una copia de `outputs/runs` para presentar en otra máquina) y `PYTHON_BIN` (def
   múltiple → `/compare?dirs=...` (merge newest-wins por identidad, informando duplicados reemplazados).
 - `/runs/[dir]` — KPIs + gráficos (heatmap escenario × serie, pass rate, latencia media,
   pass rate vs tokens con burbuja = latencia, perfil de tokens, recall de pines con IC95 Wilson)
-  + tabla de tuplas filtrable por tema/categoría/modelo/nivel/prompt/escenario; la "serie" de los
-  gráficos es elegible (modelo, nivel, top_k, chunk_size, prompt).
+  + tabla de tuplas filtrable por tema/categoría/modelo/nivel/prompt/escenario.
+  **"Comparar por"**: toggles `Modelo | Nivel | Modelo + Nivel` (y selector "Otra…" para
+  `top_k`, `chunk_size`, `prompt`). El default es inteligente según los datos: varios niveles con
+  un solo modelo → compara por **Nivel** (p. ej. L2 vs L2b); varios modelos con un solo nivel →
+  por **Modelo**; ambos múltiples → **Modelo + Nivel** (nada se promedia ni colapsa). El caption
+  de cada gráfico indica la serie activa y cuántas series hay.
 - `/runs/[dir]/[runId]` — inspector de turnos desde `results.json`: destaca **FALLA** (rojo),
   **ERROR** (ámbar), **OK** (verde) y **sin aserciones** (gris); filtro "solo turnos fallidos";
   detalles de aserciones, memorias recuperadas por turno, badges de sesión (`system_event`).
