@@ -73,19 +73,25 @@ export function ResultsView({
   dirs,
   replaced,
   title,
+  initialScenario,
 }: {
   rows: RunRow[];
   dirs: string[];
   replaced: number;
   title: string;
+  /** Optional scenario filter preset (e.g. `/runs/<dir>?scenario=<id>`). */
+  initialScenario?: string | null;
 }) {
+  const validInitialScenario =
+    typeof initialScenario === "string" &&
+    rows.some((r) => r.scenario_id === initialScenario);
   const [filters, setFilters] = useState<Record<FilterKey, string>>({
     theme: "",
     category: "",
     model: "",
     level: "",
     prompt: "",
-    scenario: "",
+    scenario: validInitialScenario ? (initialScenario as string) : "",
   });
   const [seriesDim, setSeriesDim] = useState<SeriesDim>(() => defaultSeriesDim(rows));
 

@@ -1,10 +1,10 @@
-import type { RunDirIndex, RunPageResult, RunSort } from "./types";
+import type { ScenarioRunEntry, ScenarioRunPageResult, RunSort } from "./types";
 
 /**
- * Pure query helpers over the run index (filter by level, sort, paginate).
- * Shared by the server page (initial page), the `/api/runs` route handler
- * (subsequent pages for infinite scroll) and the client component (sort
- * options). No Node imports: safe to bundle into client code.
+ * Pure query helpers over the scenario-grouped run index: level filter,
+ * scenario search, sorting inside scenario groups, pagination. Shared by the
+ * server page (initial page), `/api/runs` (subsequent infinite-scroll pages)
+ * and the client component (sort options). No Node imports: client-safe.
  */
 
 const LEVEL_RANK: Record<string, number> = {
@@ -20,14 +20,13 @@ export const RUN_PAGE_SIZE_MAX = 100;
 export const SORT_OPTIONS: { key: RunSort; label: string }[] = [
   { key: "date_desc", label: "Fecha ↓ (más recientes primero)" },
   { key: "date_asc", label: "Fecha ↑ (más antiguas primero)" },
-  { key: "pass_desc", label: "Pass rate ↓" },
-  { key: "pass_asc", label: "Pass rate ↑" },
+  { key: "pass_desc", label: "Pass rate ↓ (escenario)" },
+  { key: "pass_asc", label: "Pass rate ↑ (escenario)" },
   { key: "level_asc", label: "Nivel (L0 → L2b)" },
-  { key: "tuples_desc", label: "Tuplas ↓" },
-  { key: "scenarios_desc", label: "Escenarios ↓" },
-  { key: "tokens_desc", label: "Tokens ↓" },
-  { key: "cost_desc", label: "Costo ↓" },
-  { key: "errors_desc", label: "Turnos con error ↓" },
+  { key: "tuples_desc", label: "Tuplas ↓ (escenario)" },
+  { key: "tokens_desc", label: "Tokens ↓ (escenario)" },
+  { key: "cost_desc", label: "Costo ↓ (escenario)" },
+  { key: "errors_desc", label: "Turnos con error ↓ (escenario)" },
 ];
 
 export function isRunSort(value: string): value is RunSort {
@@ -38,15 +37,14 @@ function levelRank(level: string): number {
   return level in LEVEL_RANK ? LEVEL_RANK[level] : 50;
 }
 
-/** Highest persistence level touched by the run (L0 → L2b → unknown). */
-export function highestLevelRank(run: RunDirIndex): number {
-  return run.levels.reduce((max, level) => Math.max(max, levelRank(level)), -1);
+function highestLevelRank(levels: string[]): number {
+  return levels.reduce((max, level) => Math.max(max, levelRank(level)), -1);
 }
 
-export function allLevels(index: RunDirIndex[]): string[] {
+export function allLevels(entries: ScenarioRunEntry[]): string[] {
   const set = new Set<string>();
-  for (const run of index) {
-    for (const level of run.levels) set.add(level);
+  for (const entry of entries) {
+    for (const level of entry.levels) set.add(level);
   }
   return Array.from(set).sort(
     (a, b) => levelRank(a) - levelRank(b) || a.localeCompare(b),
@@ -58,34 +56,39 @@ function toFiniteInt(value: unknown, fallback: number): number {
   return Number.isFinite(n) ? Math.trunc(n) : fallback;
 }
 
-function numericSortValue(run: RunDirIndex, sort: RunSort): number | null {
+function numericSortValue(entry: ScenarioRunEntry, sort: RunSort): number | null {
   switch (sort) {
     case "pass_desc":
     case "pass_asc":
-      return run.passRate;
+      return entry.passRate;
     case "tuples_desc":
-      return run.tupleCount;
-    case "scenarios_desc":
-      return run.scenarioCount;
+      return entry.tupleCount;
     case "tokens_desc":
-      return run.totalTokens;
+      return entry.totalTokens;
     case "cost_desc":
-      return run.totalCostUsd;
+      return entry.totalCostUsd;
     case "errors_desc":
-      return run.errorTurns;
+      return entry.errorTurns;
     case "level_asc":
-      return highestLevelRank(run);
+      return highestLevelRank(entry.levels);
     default:
       return null;
   }
 }
 
-function sortRuns(runs: RunDirIndex[], sort: RunSort): RunDirIndex[] {
-  const byDateDesc = (a: RunDirIndex, b: RunDirIndex) => b.dir.localeCompare(a.dir);
-  if (sort === "date_desc") return [...runs].sort(byDateDesc);
-  if (sort === "date_asc") return [...runs].sort((a, b) => a.dir.localeCompare(b.dir));
-  const direction = sort === "level_asc" || sort.endsWith("_asc") ? 1 : -1;
-  return [...runs].sort((a, b) => {
+function byDateDesc(a: ScenarioRunEntry, b: ScenarioRunEntry): number {
+  return b.dir.localeCompare(a.dir);
+}
+
+/**
+ * Sort entries: scenario groups stay together (alphabetical by scenario_id)
+ * and the chosen criterion orders the runs INSIDE each group.
+ */
+function sortEntries(entries: ScenarioRunEntry[], sort: RunSort): ScenarioRunEntry[] {
+  const compareWithin = (a: ScenarioRunEntry, b: ScenarioRunEntry): number => {
+    if (sort === "date_desc") return byDateDesc(a, b);
+    if (sort === "date_asc") return a.dir.localeCompare(b.dir);
+    const direction = sort === "level_asc" || sort.endsWith("_asc") ? 1 : -1;
     const va = numericSortValue(a, sort);
     const vb = numericSortValue(b, sort);
     if (va == null && vb == null) return byDateDesc(a, b);
@@ -93,29 +96,37 @@ function sortRuns(runs: RunDirIndex[], sort: RunSort): RunDirIndex[] {
     if (vb == null) return -1;
     if (va !== vb) return va < vb ? -direction : direction;
     return byDateDesc(a, b);
+  };
+  return [...entries].sort((a, b) => {
+    const byScenario = a.scenario_id.localeCompare(b.scenario_id);
+    if (byScenario !== 0) return byScenario;
+    return compareWithin(a, b);
   });
 }
 
-export type RunQueryInput = {
+export type ScenarioRunQueryInput = {
   levels?: string[];
+  /** Substring filter over `scenario_id` (case-insensitive). */
+  scenario?: string;
   sort?: string;
   page?: number | string;
   pageSize?: number | string;
 };
 
 /**
- * Filter the run index by level (a run matches if it contains ANY of the
- * selected levels), sort it and return one page plus the totals needed by
- * the infinite-scroll UI.
+ * Filter (level + scenario search), sort (scenario groups, criterion inside
+ * each group) and paginate the scenario-grouped entries, returning the counts
+ * needed by the infinite-scroll UI (including per-scenario totals).
  */
-export function queryRunIndex(
-  index: RunDirIndex[],
-  query: RunQueryInput = {},
-): RunPageResult {
-  const levels = allLevels(index);
+export function queryScenarioRunIndex(
+  entries: ScenarioRunEntry[],
+  query: ScenarioRunQueryInput = {},
+): ScenarioRunPageResult {
+  const levels = allLevels(entries);
   const selected = Array.isArray(query.levels)
     ? Array.from(new Set(query.levels.filter((l) => levels.includes(l))))
     : [];
+  const scenarioQuery = (query.scenario ?? "").trim().toLowerCase();
   const sort: RunSort =
     query.sort && isRunSort(query.sort) ? query.sort : "date_desc";
   const pageSize = Math.min(
@@ -123,11 +134,20 @@ export function queryRunIndex(
     Math.max(1, toFiniteInt(query.pageSize, RUN_PAGE_SIZE_DEFAULT)),
   );
   const page = Math.max(0, toFiniteInt(query.page, 0));
-  const filtered =
-    selected.length > 0
-      ? index.filter((run) => run.levels.some((l) => selected.includes(l)))
-      : index;
-  const sorted = sortRuns(filtered, sort);
+  const filtered = entries.filter((entry) => {
+    if (selected.length > 0 && !entry.levels.some((l) => selected.includes(l))) {
+      return false;
+    }
+    if (scenarioQuery !== "" && !entry.scenario_id.toLowerCase().includes(scenarioQuery)) {
+      return false;
+    }
+    return true;
+  });
+  const scenarioTotals: Record<string, number> = {};
+  for (const entry of filtered) {
+    scenarioTotals[entry.scenario_id] = (scenarioTotals[entry.scenario_id] ?? 0) + 1;
+  }
+  const sorted = sortEntries(filtered, sort);
   const start = page * pageSize;
   const items = sorted.slice(start, start + pageSize);
   return {
@@ -135,8 +155,10 @@ export function queryRunIndex(
     page,
     pageSize,
     total: sorted.length,
-    all: index.length,
+    all: entries.length,
     hasMore: start + items.length < sorted.length,
     levels,
+    scenarioTotals,
   };
 }
+

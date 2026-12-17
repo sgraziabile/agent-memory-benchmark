@@ -20,11 +20,18 @@ una copia de `outputs/runs` para presentar en otra máquina) y `PYTHON_BIN` (def
 
 ## Páginas
 
-- `/` — índice de corridas (`outputs/runs/*/summary.csv`) **paginado con scroll infinito**
-  (`GET /api/runs?page=&pageSize=&sort=&levels=`, página de 20 al entrar y las siguientes se piden
-  solas al acercarse al final). Filtro por nivel (chips multi-select, `L0…L2b`) y orden por fecha,
-  pass rate, nivel (L0→L2b), tuplas, escenarios, tokens, costo o turnos con error. Selección
-  múltiple → `/compare?dirs=...` (merge newest-wins por identidad, informando duplicados reemplazados).
+- `/` (y `/runs`, que redirige a `/`) — índice de corridas (`outputs/runs/*/summary.csv`) **agrupado
+  por escenario**: una entrada por `(escenario × directorio de corrida)` con las métricas de ese
+  escenario dentro de esa corrida; los grupos muestran nombre/tema/categoría y cuántas corridas
+  tiene el escenario, con botón "Seleccionar cargadas". **Paginado con scroll infinito**
+  (`GET /api/runs?page=&pageSize=&sort=&levels=&scenario=`, página de 20 al entrar y las siguientes
+  se piden solas al acercarse al final). Búsqueda por escenario (substring, debounce 250 ms),
+  filtro por nivel (chips multi-select, `L0…L2b`) y orden **dentro de cada grupo** por fecha,
+  pass rate, nivel (L0→L2b), tuplas, tokens, costo o turnos con error. Cada fila tiene
+  **"Ver escenario"** (`/runs/<dir>?scenario=<id>`, abre la vista de la corrida con el filtro de
+  escenario ya aplicado) y "Corrida" (vista completa). Selección múltiple → `/compare?dirs=...`
+  (merge newest-wins por identidad, informando duplicados reemplazados).
+  El layout en disco no cambia: `run.py` y los scripts siguen escribiendo `outputs/runs/<ts>/`.
 - `/runs/[dir]` — KPIs + gráficos (heatmap escenario × serie, pass rate, latencia media,
   pass rate vs tokens con burbuja = latencia, perfil de tokens, recall de pines con IC95 Wilson)
   + tabla de tuplas filtrable por tema/categoría/modelo/nivel/prompt/escenario.
@@ -43,7 +50,8 @@ una copia de `outputs/runs` para presentar en otra máquina) y `PYTHON_BIN` (def
 
 ## API
 
-`GET /api/runs` (paginado: `page`, `pageSize`, `sort`, `levels`) · `GET /api/runs/[dir]` ·
+`GET /api/runs` (paginado y agrupado por escenario: `page`, `pageSize`, `sort`, `levels`, `scenario`;
+devuelve `items: ScenarioRunEntry[]` + `scenarioTotals`) · `GET /api/runs/[dir]` ·
 `GET /api/runs/[dir]/turns/[runId]` · `GET /api/catalog` · `GET/POST /api/jobs` ·
 `GET /api/jobs/[id]?tail=N` · `POST /api/jobs/[id]/cancel`
 

@@ -169,14 +169,29 @@ export type Catalog = {
   root: string;
 };
 
-/** One run directory (`outputs/runs/<ts>/`) summary for the dashboard index. */
-export type RunDirIndex = {
+/** Sort keys accepted by `queryScenarioRunIndex` / `GET /api/runs`. */
+export type RunSort =
+  | "date_desc"
+  | "date_asc"
+  | "pass_desc"
+  | "pass_asc"
+  | "level_asc"
+  | "tuples_desc"
+  | "tokens_desc"
+  | "cost_desc"
+  | "errors_desc";
+
+/** One (scenario × run directory) entry for the scenario-grouped dashboard. */
+export type ScenarioRunEntry = {
+  scenario_id: string;
+  scenario_name: string | null;
+  theme: string | null;
+  category: string | null;
   dir: string;
-  tupleCount: number;
   models: string[];
   levels: string[];
   prompts: string[];
-  scenarioCount: number;
+  tupleCount: number;
   passed: number;
   total: number;
   passRate: number | null;
@@ -185,34 +200,22 @@ export type RunDirIndex = {
   totalTokens: number;
   totalCostUsd: number | null;
   hasRecall: boolean;
-  firstTimestamp: string | null;
   lastTimestamp: string | null;
 };
 
-/** Sort keys accepted by `queryRunIndex` / `GET /api/runs`. */
-export type RunSort =
-  | "date_desc"
-  | "date_asc"
-  | "pass_desc"
-  | "pass_asc"
-  | "level_asc"
-  | "tuples_desc"
-  | "scenarios_desc"
-  | "tokens_desc"
-  | "cost_desc"
-  | "errors_desc";
-
-/** Response of `GET /api/runs` (paginated run index). */
-export type RunPageResult = {
-  items: RunDirIndex[];
+/** Response of `GET /api/runs` (scenario-grouped, paginated entries). */
+export type ScenarioRunPageResult = {
+  items: ScenarioRunEntry[];
   page: number;
   pageSize: number;
-  /** Runs after the level filter (before pagination). */
+  /** Entries after level + scenario filters (before pagination). */
   total: number;
-  /** All runs in outputs/runs (unfiltered). */
+  /** All (scenario × dir) entries in outputs/runs (unfiltered). */
   all: number;
   hasMore: boolean;
-  /** Distinct levels present in the index, ordered L0 → L2b. */
+  /** Distinct levels present, ordered L0 → L2b. */
   levels: string[];
+  /** Entries per scenario after filters (group header counts). */
+  scenarioTotals: Record<string, number>;
 };
 

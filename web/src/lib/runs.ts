@@ -2,11 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseCsv } from "./csv";
 import { RUNS_DIR } from "./paths";
+import { getCatalog } from "./catalog";
 import type {
-  RunDirIndex,
   RunRow,
   RunSummary,
   RunSummaryHeader,
+  ScenarioRunEntry,
   TurnResult,
 } from "./types";
 
@@ -105,9 +106,19 @@ export function loadRowsFromDir(dir: string): RunRow[] {
   return rows;
 }
 
-export function listRunIndex(): RunDirIndex[] {
+/**
+ * Scenario-grouped index for the dashboard: one entry per
+ * `(scenario_id × run dir)` pair, with the metrics of that scenario *within*
+ * that run (`outputs/runs/<ts>/summary.csv` rows are already per-tuple, so a
+ * dir that ran several scenarios yields one entry per scenario). The physical
+ * storage layout is unchanged — `run.py` and the analysis scripts keep writing
+ * `outputs/runs/<timestamp>/`.
+ */
+export function listScenarioRunIndex(): ScenarioRunEntry[] {
   if (!fs.existsSync(RUNS_DIR)) return [];
-  const out: RunDirIndex[] = [];
+  const catalog = getCatalog();
+  const scenarioMeta = new Map(catalog.scenarios.map((s) => [s.id, s]));
+  const out: ScenarioRunEntry[] = [];
   for (const entry of fs.readdirSync(RUNS_DIR, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const dir = entry.name;
@@ -119,60 +130,64 @@ export function listRunIndex(): RunDirIndex[] {
       continue;
     }
     if (rows.length === 0) continue;
-    let passed = 0;
-    let total = 0;
-    let failedTuples = 0;
-    let errorTurns = 0;
-    let totalTokens = 0;
-    let cost = 0;
-    let hasCost = false;
-    let hasRecall = false;
-    let firstTs: string | null = null;
-    let lastTs: string | null = null;
-    const models = new Set<string>();
-    const levels = new Set<string>();
-    const prompts = new Set<string>();
-    const scenarios = new Set<string>();
-    for (const r of rows) {
-      passed += r.passed_assertions;
-      total += r.total_assertions;
-      if (r.failed_assertions > 0) failedTuples += 1;
-      errorTurns += r.error_turns;
-      totalTokens += r.total_tokens;
-      if (r.total_cost_usd != null) {
-        cost += r.total_cost_usd;
-        hasCost = true;
-      }
-      if ((r.retrieval_assertions_total ?? 0) > 0) hasRecall = true;
-      if (r.timestamp) {
-        if (!firstTs || r.timestamp < firstTs) firstTs = r.timestamp;
-        if (!lastTs || r.timestamp > lastTs) lastTs = r.timestamp;
-      }
-      if (r.model_id) models.add(r.model_id);
-      if (r.agent_level) levels.add(r.agent_level);
-      if (r.prompt_id) prompts.add(r.prompt_id);
-      if (r.scenario_id) scenarios.add(r.scenario_id);
+    const byScenario = new Map<string, RunRow[]>();
+    for (const row of rows) {
+      const list = byScenario.get(row.scenario_id);
+      if (list) list.push(row);
+      else byScenario.set(row.scenario_id, [row]);
     }
-    out.push({
-      dir,
-      tupleCount: rows.length,
-      models: Array.from(models),
-      levels: Array.from(levels).sort(),
-      prompts: Array.from(prompts).sort(),
-      scenarioCount: scenarios.size,
-      passed,
-      total,
-      passRate: total > 0 ? passed / total : null,
-      failedTuples,
-      errorTurns,
-      totalTokens,
-      totalCostUsd: hasCost ? cost : null,
-      hasRecall,
-      firstTimestamp: firstTs,
-      lastTimestamp: lastTs,
-    });
+    for (const [scenarioId, group] of byScenario) {
+      const meta = scenarioMeta.get(scenarioId);
+      let passed = 0;
+      let total = 0;
+      let failedTuples = 0;
+      let errorTurns = 0;
+      let totalTokens = 0;
+      let cost = 0;
+      let hasCost = false;
+      let hasRecall = false;
+      let lastTs: string | null = null;
+      const models = new Set<string>();
+      const levels = new Set<string>();
+      const prompts = new Set<string>();
+      for (const r of group) {
+        passed += r.passed_assertions;
+        total += r.total_assertions;
+        if (r.failed_assertions > 0) failedTuples += 1;
+        errorTurns += r.error_turns;
+        totalTokens += r.total_tokens;
+        if (r.total_cost_usd != null) {
+          cost += r.total_cost_usd;
+          hasCost = true;
+        }
+        if ((r.retrieval_assertions_total ?? 0) > 0) hasRecall = true;
+        if (r.timestamp && (!lastTs || r.timestamp > lastTs)) lastTs = r.timestamp;
+        if (r.model_id) models.add(r.model_id);
+        if (r.agent_level) levels.add(r.agent_level);
+        if (r.prompt_id) prompts.add(r.prompt_id);
+      }
+      out.push({
+        scenario_id: scenarioId,
+        scenario_name: meta?.name ?? null,
+        theme: meta?.theme ?? null,
+        category: meta?.category ?? null,
+        dir,
+        models: Array.from(models).sort(),
+        levels: Array.from(levels).sort(),
+        prompts: Array.from(prompts).sort(),
+        tupleCount: group.length,
+        passed,
+        total,
+        passRate: total > 0 ? passed / total : null,
+        failedTuples,
+        errorTurns,
+        totalTokens,
+        totalCostUsd: hasCost ? cost : null,
+        hasRecall,
+        lastTimestamp: lastTs,
+      });
+    }
   }
-  out.sort((a, b) => (a.dir < b.dir ? 1 : a.dir > b.dir ? -1 : 0));
   return out;
 }
 
