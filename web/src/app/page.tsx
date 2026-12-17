@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { RunList } from "@/components/RunList";
 import { listRunIndex } from "@/lib/runs";
+import { queryRunIndex } from "@/lib/run-query";
 
 export const dynamic = "force-dynamic";
 
 export default function HomePage() {
-  const runs = listRunIndex();
+  const index = listRunIndex();
+  const initial = queryRunIndex(index, { page: 0, sort: "date_desc" });
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -20,8 +22,10 @@ export default function HomePage() {
             </code>{" "}
             (una invocación de{" "}
             <code className="rounded bg-zinc-900 px-1 py-0.5">run.py</code>).
-            Seleccioná varias para comparar con merge newest-wins por identidad, o
-            abrí una para ver métricas, gráficos y el detalle de turnos fallidos.
+            Se cargan de a páginas al hacer scroll; podés filtrar por nivel y
+            ordenar la tabla. Seleccioná varias corridas para comparar con merge
+            newest-wins por identidad, o abrí una para ver métricas, gráficos y
+            el detalle de turnos fallidos.
           </p>
         </div>
         <Link
@@ -31,7 +35,7 @@ export default function HomePage() {
           + Nueva corrida
         </Link>
       </header>
-      <RunList runs={runs} />
+      <RunList initial={initial} />
     </div>
   );
 }

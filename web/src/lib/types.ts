@@ -188,3 +188,31 @@ export type RunDirIndex = {
   firstTimestamp: string | null;
   lastTimestamp: string | null;
 };
+
+/** Sort keys accepted by `queryRunIndex` / `GET /api/runs`. */
+export type RunSort =
+  | "date_desc"
+  | "date_asc"
+  | "pass_desc"
+  | "pass_asc"
+  | "level_asc"
+  | "tuples_desc"
+  | "scenarios_desc"
+  | "tokens_desc"
+  | "cost_desc"
+  | "errors_desc";
+
+/** Response of `GET /api/runs` (paginated run index). */
+export type RunPageResult = {
+  items: RunDirIndex[];
+  page: number;
+  pageSize: number;
+  /** Runs after the level filter (before pagination). */
+  total: number;
+  /** All runs in outputs/runs (unfiltered). */
+  all: number;
+  hasMore: boolean;
+  /** Distinct levels present in the index, ordered L0 → L2b. */
+  levels: string[];
+};
+

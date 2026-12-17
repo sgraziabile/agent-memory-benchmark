@@ -20,8 +20,11 @@ una copia de `outputs/runs` para presentar en otra máquina) y `PYTHON_BIN` (def
 
 ## Páginas
 
-- `/` — índice de corridas (`outputs/runs/*/summary.csv`); selección múltiple → `/compare?dirs=...`
-  (merge newest-wins por identidad, informando duplicados reemplazados).
+- `/` — índice de corridas (`outputs/runs/*/summary.csv`) **paginado con scroll infinito**
+  (`GET /api/runs?page=&pageSize=&sort=&levels=`, página de 20 al entrar y las siguientes se piden
+  solas al acercarse al final). Filtro por nivel (chips multi-select, `L0…L2b`) y orden por fecha,
+  pass rate, nivel (L0→L2b), tuplas, escenarios, tokens, costo o turnos con error. Selección
+  múltiple → `/compare?dirs=...` (merge newest-wins por identidad, informando duplicados reemplazados).
 - `/runs/[dir]` — KPIs + gráficos (heatmap escenario × serie, pass rate, latencia media,
   pass rate vs tokens con burbuja = latencia, perfil de tokens, recall de pines con IC95 Wilson)
   + tabla de tuplas filtrable por tema/categoría/modelo/nivel/prompt/escenario; la "serie" de los
@@ -35,9 +38,9 @@ una copia de `outputs/runs` para presentar en otra máquina) y `PYTHON_BIN` (def
 
 ## API
 
-`GET /api/runs` · `GET /api/runs/[dir]` · `GET /api/runs/[dir]/turns/[runId]` ·
-`GET /api/catalog` · `GET/POST /api/jobs` · `GET /api/jobs/[id]?tail=N` ·
-`POST /api/jobs/[id]/cancel`
+`GET /api/runs` (paginado: `page`, `pageSize`, `sort`, `levels`) · `GET /api/runs/[dir]` ·
+`GET /api/runs/[dir]/turns/[runId]` · `GET /api/catalog` · `GET/POST /api/jobs` ·
+`GET /api/jobs/[id]?tail=N` · `POST /api/jobs/[id]/cancel`
 
 ## Modelo de ejecución (Opción A)
 
