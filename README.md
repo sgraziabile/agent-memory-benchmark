@@ -440,6 +440,13 @@ python scripts/import_longmemeval.py \
   --out datasets/external/longmemeval/scenarios/oracle_500 --variant oracle
 #    --limit 60 --seed 42  → stratified subsample by question_type
 
+# 2b. Optional: pre-warm the ingestion-embedding cache (embeddings only — no
+#     chat LLM, no scenarios; resumable). Same model/chunking as the run below.
+python scripts/prewarm_embed_cache.py \
+  --dataset-dir datasets/external/longmemeval/scenarios/oracle_500 \
+  --embed-cache outputs/embed_cache/longmemeval \
+  --chunk-size 1200 --chunk-overlap 200 --embed-batch-size 8
+
 # 3. Run through the normal CLI (same matrix, telemetry and exports)
 python run.py --dataset-dir datasets/external/longmemeval/scenarios/oracle_500 \
   --scenario all --level 0,1,2 --model deepseek-v4.1-flash \
@@ -590,6 +597,7 @@ agent-memory-benchmark/
 │   ├── backfill_retrieval_recall.py   # Retro-fit recall fields into old runs
 │   ├── token_report.py                  # Token/latency breakdown per run
 │   ├── import_longmemeval.py            # LongMemEval → scenario YAMLs + transcripts
+│   ├── prewarm_embed_cache.py           # Fill --embed-cache without running scenarios
 │   ├── export_hypotheses.py             # results.json → LongMemEval hypothesis JSONL
 │   ├── judge_longmemeval.py             # Official answer-check prompts + models.yaml judge
 │   └── longmemeval_report.py            # Judge accuracy × level × ability + harness cost
