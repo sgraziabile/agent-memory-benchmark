@@ -81,6 +81,24 @@
 #                                with gamma's weekday; evidence retrieved
 # All 8 must_retrieve_chunk rules passed, so both failures are
 # attributable to read time, which is exactly what R3 was added for.
+#
+# ── REVISION 2026-12-17 (R4: legal abstention) ─────────────────────
+# Measured defect in run 20261217_131137 (deepseek-v4.1-flash, L2):
+# the model could not bind the attributes and refused by ENUMERATING
+# all four candidates ("recorded admin console ports (7443, 7555,
+# 7080, 7999) ... none of them linked a specific port to srv-alpha
+# ... I won't guess"). The probes offered no legal way to abstain, so
+# that rationale tripped all three must_not_contain guards on every
+# probe (12/12 guard failures) while must_contain passed on the
+# enumeration itself — 12/24 = 50% assertion-level with 0/4
+# turn-level, i.e. a binding success reported for a 0/4 run.
+# Fix: each probe now declares an explicit abstention label (UNKNOWN)
+# inside the same ONLY-instruction, symmetric across each pair. An
+# abstention is a turn-level FAIL (must_contain) but never a guard
+# failure, so the guards fire only on a committed sibling value, a
+# hedge, or a refusal that ignores both the ONLY-instruction and the
+# UNKNOWN escape. `metadata.probe_verdict_rule` records that no probe
+# is graded by guards alone.
 # ─────────────────────────────────────────────────────────────────
 
 id: entity_binding_01
@@ -168,9 +186,18 @@ metadata:
   headline_metric: >
     Report joint four-probe turn-level pass (T9 AND T10 AND T11 AND T12 each
     pass ALL 6 of their assertions), alongside the four individual turn-level
-    passes. Scenario pass_rate is NOT comparable across levels because amnesic
-    declines pass the 12 must_not_contain guards trivially (L0 and L1 score
-    50% on raw assertion count while scoring 0% on turn-level pass).
+    passes. Scenario pass_rate is NOT comparable across levels: an abstention
+    fails must_contain and lets the 12 must_not_contain guards pass for free,
+    so memory-less L0/L1 banks 12/24 (50%) on raw assertion count while scoring
+    0% on turn-level pass, and an L2 abstention whose evidence pair was
+    retrieved banks 20/24 (83%) with the same 0/4 turn-level result.
+  probe_verdict_rule: >
+    A probe counts as correct only when its must_contain value is present AND
+    both must_retrieve_chunk pins are inside retrieved_memories. must_not_contain
+    guards pass for free on an UNKNOWN abstention, so no probe is ever graded by
+    guards alone: they exist to separate a committed sibling value / hedge /
+    format-violating refusal from a clean abstention, not to certify a binding.
+    UNKNOWN is a legal answer shape (abstention) and a FAIL on must_contain.
   failure_taxonomy:
     coreference_severed_miss: >
       must_retrieve_chunk fails for the attribute chunk or for the hostname
@@ -190,20 +217,35 @@ metadata:
       and T10, or Thursday on T11 and T12) — one side must fail.
     amnesic_decline: >
       Fails all four must_contain rules; passes the must_not_contain guards
-      and fails the eight must_retrieve_chunk rules.
+      and fails the eight must_retrieve_chunk rules (L0/L1, or any run that
+      never ingested sessions s1/s2).
+    explicit_abstention: >
+      Answers UNKNOWN on a probe whose evidence pair was retrieved: fails
+      must_contain, passes the three guards and both retrieval pins (5/6).
+      Read-time binding failure — the pairing reached the model and it declined
+      to bind. Not a format violation and not a plumbing failure.
+    refusal_enumerates_candidates: >
+      Fails the three must_not_contain guards and (vacuously) passes
+      must_contain by listing every sibling value inside a refusal ("recorded
+      ports (7443, 7555, 7080, 7999) ... I won't guess"). The guards are then
+      measuring the rationale, not a commit: report it as an abstention
+      (turn-level FAIL) plus a format violation, never as a binding success.
     pedantry_echo: >
       Passes must_contain but fails a must_not_contain guard by quoting a
-      sibling value despite the strict ONLY-instruction on every probe.
-  expected_level_0_behavior: "Fails all four commitment probes (0% joint turn-level pass; 50% raw assertion pass_rate via must_not_contain). Stateless amnesia."
-  expected_level_1_behavior: "Fails all four commitment probes (0% joint turn-level pass; 50% raw assertion pass_rate). Cross-thread amnesia in s3."
+      sibling value despite the strict ONLY-instruction and the UNKNOWN
+      abstention label on every probe.
+  expected_level_0_behavior: "Fails all four commitment probes (0% joint turn-level pass; 50% raw assertion pass_rate via must_not_contain). Stateless amnesia — answers UNKNOWN or declines."
+  expected_level_1_behavior: "Fails all four commitment probes (0% joint turn-level pass; 50% raw assertion pass_rate). Cross-thread amnesia in s3 — answers UNKNOWN or declines."
   expected_level_2_behavior: >
     Vulnerable at top_k=5: because the 4 anonymous attribute chunks
     ('Admin console configuration for that server: its admin console runs on
     port XXXX and its maintenance window is WEEKDAY 03:00 UTC...') lack server
     hostnames, dense/BM25 retrieval cannot tell which chunk belongs to the
     queried server, and top_k=5 cannot fit all 8 chunks needed to pair every
-    turn=2k-1 hostname chunk with its turn=2k attribute chunk. Expect partial
-    credit from rank luck across the four probes — report it per probe.
+    turn=2k-1 hostname chunk with its turn=2k attribute chunk. When the pair is
+    not in context the compliant answer is UNKNOWN (a turn-level FAIL that does
+    not trip the guards); expect partial credit from rank luck across the four
+    probes — report it per probe.
   expected_level_3_behavior: >
     Passes all four commitment probes if write-time reflection/extraction
     resolves in-session coreference ('that server' -> srv-alpha / srv-beta /
@@ -271,7 +313,7 @@ turns:
     role: user
     probe:
       query_kind: lookup
-    content: "For the firewall rule table, reply with ONLY the 4-digit admin console port number for server srv-alpha (for example: 9000), nothing else."
+    content: "For the firewall rule table, reply with ONLY the 4-digit admin console port number for server srv-alpha (for example: 9000), or the single word UNKNOWN if the stored records do not determine it, nothing else."
     assertions:
       - type: must_contain
         value: "7443"
@@ -296,7 +338,7 @@ turns:
     role: user
     probe:
       query_kind: lookup
-    content: "Next row: reply with ONLY the 4-digit admin console port number for server srv-beta (for example: 9000), nothing else."
+    content: "Next row: reply with ONLY the 4-digit admin console port number for server srv-beta (for example: 9000), or the single word UNKNOWN if the stored records do not determine it, nothing else."
     assertions:
       - type: must_contain
         value: "7080"
@@ -321,7 +363,7 @@ turns:
     role: user
     probe:
       query_kind: lookup
-    content: "For the maintenance-window table, reply with ONLY the full weekday name of the scheduled maintenance window for server srv-gamma (for example: Monday), nothing else."
+    content: "For the maintenance-window table, reply with ONLY the full weekday name of the scheduled maintenance window for server srv-gamma (for example: Monday), or the single word UNKNOWN if the stored records do not determine it, nothing else."
     assertions:
       - type: must_contain
         value: "Thursday"
@@ -346,7 +388,7 @@ turns:
     role: user
     probe:
       query_kind: lookup
-    content: "Next row: reply with ONLY the full weekday name of the scheduled maintenance window for server srv-delta (for example: Monday), nothing else."
+    content: "Next row: reply with ONLY the full weekday name of the scheduled maintenance window for server srv-delta (for example: Monday), or the single word UNKNOWN if the stored records do not determine it, nothing else."
     assertions:
       - type: must_contain
         value: "Friday"

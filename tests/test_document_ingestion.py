@@ -1012,6 +1012,26 @@ class TestDocumentScenarios:
             for a in turn.assertions
         ), "T3 must pin the near-miss memo chunk"
 
+    def test_document_dilution_near_miss_probe_runs_in_its_own_thread(self):
+        """X12: T3 must not inherit T2's retrieval through the thread.
+
+        Run 20261217_162828: T2 and T3 shared s2; T2's window already carried
+        doc_power_audit_room5 (rank 2, 0.798) and T2's answer named Room 5, so
+        the agentic agent answered T3 with 0 tool calls (text pass, pin fail).
+        T3 now opens its own session, where nothing precedes it, so both its
+        answer and its must_retrieve_chunk pin come from T3's own retrieval.
+        """
+        scenario = self._load()["document_dilution_01"]
+        turns = {t.turn_number: t for t in scenario.turns}
+        assert turns[2].session_id == "s2"
+        assert turns[3].session_id == "s3"
+        # T3 is the first and only turn of its thread.
+        assert [
+            t.turn_number for t in scenario.turns if t.session_id == "s3"
+        ] == [3]
+        assert scenario.metadata["sessions"] == ["s1", "s2", "s3"]
+        assert scenario.metadata["near_miss_probe"]["session_id"] == "s3"
+
     def test_document_dilution_grades_every_probe_and_checks_abstention(self):
         """X6/X10: fact turns carry >=2 assertions, plus both absence probes."""
         scenario = self._load()["document_dilution_01"]
@@ -1040,6 +1060,38 @@ class TestDocumentScenarios:
             a.type == "must_retrieve_chunk" and scope["doc_id"] in a.value
             for a in scope_turn.assertions
         ), "scope probe must pin the scope-note chunk"
+
+    def test_document_dilution_abstention_probe_offers_unknown_label(self):
+        """X11: a refusal with no serial to report can answer UNKNOWN.
+
+        X10a's negative guard (`must_not_contain: "UPS-"`) used to fail a
+        correct refusal that explained itself by listing the serials it did
+        have. T5 now offers the abstention label UNKNOWN inside its own
+        ONLY-instruction, so declining never has to enumerate inventory — the
+        same device as `entity_binding_01` R4. An abstention earns no positive
+        rule (T5 has none): UNKNOWN only keeps the negative guard quiet.
+        """
+        scenario = self._load()["document_dilution_01"]
+        turn = next(t for t in scenario.turns if t.turn_number == 5)
+        assert "UNKNOWN" in turn.content
+        assert "nothing else" in turn.content
+        assert not any(rule.type == "must_contain" for rule in turn.assertions), (
+            "UNKNOWN is a legal answer shape, never a must_contain value"
+        )
+        assert all(
+            rule["passed"]
+            for rule in BenchmarkRunner.evaluate_assertions(
+                "UNKNOWN", turn.assertions
+            )
+        )
+        # Enumerating inventory still fails the guard by design.
+        assert any(
+            not rule["passed"]
+            for rule in BenchmarkRunner.evaluate_assertions(
+                "Rooms 1-8 carry UPS-2K19, UPS-4B81 and others.",
+                turn.assertions,
+            )
+        )
 
     # R10 (a positive assertion must not echo its own probe) now lives in the
     # dataset-wide tests/test_assertion_hygiene.py::TestH1NoEcho — this file
