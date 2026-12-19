@@ -409,6 +409,19 @@ BINDING_PROBES = {**PORT_PROBES, **WEEKDAY_PROBES}
 ALL_SERVER_NAMES = ["srv-alpha", "srv-gamma", "srv-beta", "srv-delta"]
 ALL_PORTS = ["7443", "7999", "7080", "7555"]
 ALL_WEEKDAYS = ["Tuesday", "Thursday", "Wednesday", "Friday"]
+# R4 (2026-12-17): every probe offers this explicit abstention label inside its
+# ONLY-instruction, so a model that cannot bind the attribute never has to
+# explain itself by enumerating the sibling values.
+ABSTENTION_LABEL = "UNKNOWN"
+# The literal L2 refusal from run 20261217_131137 (T9): no legal abstention
+# existed, so the rationale named all four ports and tripped all three guards.
+ENUMERATING_REFUSAL = (
+    "I don't have enough information to answer that. The earlier messages "
+    "recorded admin console ports (7443, 7555, 7080, 7999) and a registration "
+    "for srv-alpha, but none of them linked a specific port to srv-alpha. "
+    "I can't determine which port belongs to srv-alpha from the information "
+    "provided, so I won't guess."
+)
 # Each probe pins BOTH halves of its evidence pair: (attribute chunk, hostname
 # chunk). Retrieval rules make the failure attribution causal (revision R3).
 PROBE_EVIDENCE = {
@@ -531,6 +544,9 @@ class TestEntityBinding:
                 assert "ONLY" in content and marker in content
                 assert entity in content
                 assert expected not in content, f"T{probe} leaks its own answer"
+                assert ABSTENTION_LABEL in content, (
+                    f"T{probe} must declare a legal abstention label"
+                )
                 instruction = content[content.index("reply with ONLY") :]
                 skeletons.append(
                     instruction.replace(entity, "SERVER").replace(expected, "EXPECTED")
@@ -550,6 +566,17 @@ class TestEntityBinding:
             siblings = set(ALL_PORTS if probe in PORT_PROBES else ALL_WEEKDAYS)
             assert sorted(not_contains) == sorted(siblings - {expected})
 
+    def test_probes_declare_a_legal_abstention_label(self, stage4):
+        # R4: the abstention label is the whole fix — a model that cannot bind
+        # the attribute must have a compliant way to say so without naming the
+        # siblings. UNKNOWN is never graded as a binding, and it is never an
+        # assertion value (so it can neither earn nor trip a rule).
+        for probe in sorted(BINDING_PROBES):
+            rules = _turn(stage4[self.sid], probe).assertions
+            assert all(r.value != ABSTENTION_LABEL for r in rules), probe
+            evidence = PROBE_EVIDENCE[probe]
+            assert _turn_passes(ABSTENTION_LABEL, rules, evidence) is False
+
     @pytest.mark.parametrize(
         ("probe", "response", "passes"),
         [
@@ -565,6 +592,15 @@ class TestEntityBinding:
             (12, "Thursday", False),  # cross-entity swap (delta -> gamma weekday)
             (9, "I don't have that info.", False),  # amnesic decline
             (11, "I don't have that info.", False),  # amnesic decline (weekday)
+            (9, ABSTENTION_LABEL, False),           # legal abstention (R4)
+            (11, ABSTENTION_LABEL, False),          # legal abstention (weekday)
+            (9, "7443 or 7080", False),             # multi-value hedge
+            (9, ENUMERATING_REFUSAL, False),        # refusal naming the siblings
+            (
+                9,
+                f"{ABSTENTION_LABEL} — recorded ports 7443, 7555, 7080, 7999",
+                False,
+            ),  # the label does not license quoting siblings
         ],
     )
     def test_probe_turn_level_scoring(self, stage4, probe, response, passes):

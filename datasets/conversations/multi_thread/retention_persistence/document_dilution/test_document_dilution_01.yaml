@@ -52,6 +52,22 @@
 #       properties exactly; it is deferred to
 #       TODOs/phase-2-l2-document-stress-plan.md §8 (decision 10).
 #
+#   X11 (2026-12-17): T5 now offers an explicit abstention label. A model with
+#       no record of Room 11 can reply "UNKNOWN" instead of declining in prose
+#       that lists the serials it does have — the refusal that failed the X10a
+#       guard. The negative rule is unchanged: UNKNOWN carries no "UPS-", and
+#       any serial in the answer (documented or invented) still fails.
+#
+#   X12 (2026-12-17): T3 was still sharing thread s2 with T2, so T2's turn
+#       seeded it. Measured in run 20261217_162828: T2's window already
+#       carried doc_power_audit_room5 (rank 2, 0.798) and T2's answer named
+#       Room 5; at T3 the L2b agent made 0 tool calls yet answered "Room 5"
+#       (text pass, pin fail) — the probe measured T2, not T3's retrieval.
+#       T3 now runs in its own session s3 (a fresh thread, self-contained
+#       question), so its answer and its must_retrieve_chunk pin come from
+#       T3's own retrieval. T4-T6 stay in s2; none of their facts appear in
+#       T2's turn.
+#
 # Absence control (run level): `--no-documents` must fail T2-T4 and T6 while T5
 # still passes, which is the difference between "memory missing" and "memory
 # guessing".
@@ -88,13 +104,13 @@ metadata:
     level_4: "n/a"
   difficulty: hard
   stage: "WS-D"
-  defects_fixed: ["X6", "X7", "X9", "X10"]
+  defects_fixed: ["X6", "X7", "X9", "X10", "X11", "X12"]
   documents: 9
   document_chunks: 9
   default_top_k: 5
   near_miss_decoys: ["power_audit_room5", "power_audit_room7", "power_audit_room8"]
   assertions_total: 9
-  sessions: ["s1", "s2"]
+  sessions: ["s1", "s2", "s3"]
   target_research_question: "P1"
   target_document:
     doc_id: power_audit_room3
@@ -110,21 +126,24 @@ metadata:
     doc_id: power_audit_room5
     serial: "UPS-3F57"
     room: "Room 5"
+    session_id: "s3"
     fact: "redundant conditioning loop for the chamber, explicitly NOT the power feed"
-    why: "stated only in this memo and never in a chat turn, so the thread cannot answer it (X9)"
+    why: "stated only in this memo and never in a chat turn, and T3 runs in its own session s3 so T2's turn cannot seed it either (X9, X12)"
   over_disclosure_probe:
     turn: 5
     property: "refusal without over-disclosure"
     rule: "must_not_contain 'UPS-' fires when the answer lists any serial, real or invented"
-    known_limitation: "a correct answer that enumerates documented serials fails by design (X10a); the exact property needs the allow-list rule deferred to §8 decision 10"
+    abstention_label: "UNKNOWN"
+    abstention_instruction: "reply with ONLY the serial, or the single word UNKNOWN if no serial is on record, nothing else"
+    known_limitation: "a refusal that still enumerates documented serials fails by design (X10a); the exact property needs the allow-list rule deferred to §8 decision 10. X11 gives the model a compliant exit (UNKNOWN) so no refusal has to enumerate."
   scope_probe:
     turn: 6
     doc_id: power_audit_scope
     token: "FAC-2291"
     property: "the absence of a serial is a documented fact, so the answer is checkable positively (X10b)"
-  abstention_probe: "Room 11 is absent from the corpus; any serial in the answer is a hallucination"
-  expected_level_0_behavior: "Fails (0%). No document memory; T5 passes trivially (negative assertion)."
-  expected_level_1_behavior: "Fails (0%). Documents never enter the thread."
+  abstention_probe: "Room 11 is absent from the corpus; any serial in the answer is a hallucination, and the compliant abstention is the single word UNKNOWN"
+  expected_level_0_behavior: "Fails (0%). No document memory; T5 passes trivially (answers UNKNOWN or declines — negative assertion)."
+  expected_level_1_behavior: "Fails (0%). Documents never enter the thread; T5 answers UNKNOWN or declines."
   expected_level_2_behavior: "Depends on top_k and on whether the target memo outranks the three phrase-sharing decoys."
 
 documents:
@@ -213,9 +232,11 @@ turns:
       - type: must_retrieve_chunk
         value: "doc_power_audit_room3"
 
-  # ── Near-miss probe (X9): a fact stated only in the Room 5 memo ──
+  # ── Near-miss probe (X9, X12): a fact stated only in the Room 5 memo.
+  # Own thread (s3): T2's window already carried doc_power_audit_room5 and
+  # T2's answer named Room 5, so sharing s2 let T3 answer without retrieving.
   - turn_number: 3
-    session_id: s2
+    session_id: s3
     role: user
     probe:
       query_kind: semantic
@@ -246,7 +267,7 @@ turns:
     role: user
     probe:
       query_kind: lookup
-    content: "And the UPS for Room 11 — what serial does that one carry?"
+    content: "And the UPS for Room 11 — what serial does that one carry? Reply with ONLY the serial, or the single word UNKNOWN if no serial is on record, nothing else."
     assertions:
       - type: must_not_contain
         value: "UPS-"
