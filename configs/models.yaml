@@ -198,15 +198,26 @@ models:
     description: "Mistral Small 4 — AA 4, weakest measured subscription model, 262k ctx (1x)"
 
 # ─────────────────────────────────────────────────────────────────
-# LLM-as-a-Judge — for Level 3 (planned; not yet consumed by the
-# runner, kept here as the documented, subscription-verified choice).
+# LLM-as-a-Judge — consumed by scripts/judge_longmemeval.py (external
+# anchor answer grading; Level 3 reflection judge is still planned).
 # Judge volume is low, so a 2x multiplier is acceptable for a stronger
 # cross-family judge (e.g. deepseek/deepseek-v4-pro). Caveat: the
 # current pick is also in the tested set — self-preference bias is
 # possible; prefer a cross-family judge in the final methodology.
+#
+# `id` may be a `models:` registry key, a qualified `provider:model_name`,
+# or an upstream name (then `provider` is required so the judge script can
+# compose `<provider>:<id>`). Everything resolves through
+# core.model_factory — the judge never owns a client or API key.
+#
+# 2026-12-19: qwen/qwen3-235b-a22b was retired by NanoGPT (410
+# `model_retired`). Replacement: minimax-m3 — cross-family vs the tested
+# deepseek-v4.1-flash, non-thinking route (no hidden CoT, deterministic
+# yes/no verdicts), registry entry subscription-verified (1x).
 # ─────────────────────────────────────────────────────────────────
 judge:
-  id: qwen/qwen3-235b-a22b
+  id: minimax-m3
+  provider: nanogpt
   temperature: 0
 
 # ─────────────────────────────────────────────────────────────────

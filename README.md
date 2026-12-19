@@ -418,6 +418,55 @@ with the run (`results.json`, `summary.csv`,
 embedder. See `datasets/documents/README.md` § *Ingestion cost*.
 
 
+### External anchor — LongMemEval
+
+The harness can be anchored to **LongMemEval** (ICLR 2025, MIT; HuggingFace
+`xiaowu0162/longmemeval-cleaned`): 500 questions over timestamped chat histories,
+five abilities (information extraction, multi-session reasoning, knowledge
+update, temporal reasoning, abstention). Contract and fidelity log:
+[`TODOs/external-anchor-plan.md`](TODOs/external-anchor-plan.md).
+
+```bash
+# 1. Download a variant (oracle = evidence sessions only, 15 MB;
+#    s_cleaned = ~115k tokens/question, 277 MB; m_cleaned = 2.7 GB)
+mkdir -p datasets/external/longmemeval/raw
+curl -L -o datasets/external/longmemeval/raw/longmemeval_oracle.json \
+  https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/longmemeval_oracle.json
+
+# 2. Materialize scenarios: one YAML per instance, history preloaded as
+#    documents, must_retrieve_chunk pins from answer_session_ids (skipped for _abs)
+python scripts/import_longmemeval.py \
+  --input datasets/external/longmemeval/raw/longmemeval_oracle.json \
+  --out datasets/external/longmemeval/scenarios/oracle_500 --variant oracle
+#    --limit 60 --seed 42  → stratified subsample by question_type
+
+# 3. Run through the normal CLI (same matrix, telemetry and exports)
+python run.py --dataset-dir datasets/external/longmemeval/scenarios/oracle_500 \
+  --scenario all --level 0,1,2 --model deepseek-v4.1-flash \
+  --prompt baseline_react --backend vector \
+  --embedding-model qwen3-embedding-0.6b --top-k 5 \
+  --embed-cache outputs/embed_cache/longmemeval
+
+# 4. Export hypotheses → judge with the models.yaml judge → report
+python scripts/export_hypotheses.py --results outputs/runs/<ts> \
+  --dataset-dir datasets/external/longmemeval/scenarios/oracle_500
+python scripts/judge_longmemeval.py \
+  --hypotheses outputs/runs/<ts>/hypotheses_<level>__<model>__<prompt>.jsonl \
+  --reference datasets/external/longmemeval/raw/longmemeval_oracle.json
+python scripts/longmemeval_report.py --results outputs/runs/<ts> \
+  --eval-log outputs/runs/<ts>/hypotheses_*.eval-results-* \
+  --dataset-dir datasets/external/longmemeval/scenarios/oracle_500 \
+  --csv outputs/runs/<ts>/longmemeval_report.csv
+```
+
+Grading is free-form, so the harness `must_contain` rules are **not** used for
+the answer: the gold answer travels in each scenario's `metadata`, and accuracy
+comes from the judge log (`autoeval_label`). The judge is the `judge:` block of
+`configs/models.yaml` (`id` + `provider` + `temperature`, resolved through
+`core.model_factory`), and the answer-check prompts are LongMemEval's official
+ones copied verbatim. Raw downloads, transcripts and generated scenarios live
+under the gitignored `datasets/external/` tree.
+
 ### Available options
 
 ```
@@ -425,6 +474,7 @@ python run.py --help
 
   --model, -m       Model ID or provider:model_name  (default: qwen3.6-27b)
   --scenario, -s    Scenario ID or 'all'             (default: all)
+  --dataset-dir DIR Alternative scenario root        (default: datasets/conversations)
   --prompt, -p      Prompt ID from prompts.yaml      (default: baseline_react)
   --level, -l       Level number(s), name, or 'all'   (default: 0; e.g. 1 or 0,1)
   --backend, -b     Memory backend for L2+ runs      (default: vector)
@@ -538,7 +588,11 @@ agent-memory-benchmark/
 │   ├── lr_report.py                     # Chunk-level recall report across runs
 │   ├── retrieval_recall.py            # Assertion-level must_retrieve recall report
 │   ├── backfill_retrieval_recall.py   # Retro-fit recall fields into old runs
-│   └── token_report.py                  # Token/latency breakdown per run
+│   ├── token_report.py                  # Token/latency breakdown per run
+│   ├── import_longmemeval.py            # LongMemEval → scenario YAMLs + transcripts
+│   ├── export_hypotheses.py             # results.json → LongMemEval hypothesis JSONL
+│   ├── judge_longmemeval.py             # Official answer-check prompts + models.yaml judge
+│   └── longmemeval_report.py            # Judge accuracy × level × ability + harness cost
 ├── tests/                               # Harness, L2 and scenario-shape tests (no API keys)
 │   ├── test_dataset_layout.py           # Dataset tree invariants (thread/theme/category)
 │   ├── test_document_ingestion.py       # Document scenarios + ingestion

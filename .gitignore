@@ -58,4 +58,5 @@ web/*.tsbuildinfo
 # transcripts are rebuildable (scripts/import_*.py) and often large.
 datasets/external/*/raw/
 datasets/external/*/scenarios/
+datasets/external/*/upstream/
 
