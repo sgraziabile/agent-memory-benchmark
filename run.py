@@ -141,6 +141,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Scenario ID from datasets/conversations/, 'all' (default), or a comma-separated list",
     )
     parser.add_argument(
+        "--dataset-dir",
+        type=str,
+        default=None,
+        metavar="DIR",
+        help=(
+            "Alternative scenario YAML root scanned instead of "
+            "datasets/conversations (external-benchmark imports, e.g. "
+            "datasets/external/longmemeval/scenarios)"
+        ),
+    )
+    parser.add_argument(
         "--prompt",
         "-p",
         type=str,
@@ -256,7 +267,11 @@ def main() -> int:
     args = build_parser().parse_args()
     setup_logging(args.verbose)
 
-    runner = BenchmarkRunner()
+    runner = (
+        BenchmarkRunner(dataset_dir=args.dataset_dir)
+        if args.dataset_dir
+        else BenchmarkRunner()
+    )
 
     # ── Inspection helpers ───────────────────────────────────────────
     if args.list_models:
@@ -370,6 +385,8 @@ def main() -> int:
     print(f"  Model:    {args.model}")
     print(f"  Prompt:   {args.prompt}")
     print(f"  Scenario: {args.scenario}")
+    if args.dataset_dir:
+        print(f"  Dataset:  {args.dataset_dir}")
     if any(
         getattr(AGENT_REGISTRY[lid], "requires_memory_backend", False)
         for lid in level_ids

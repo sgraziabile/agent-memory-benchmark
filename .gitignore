@@ -54,3 +54,8 @@ web/*.tsbuildinfo
 # Job state for the web dashboard (metadata + logs; local only)
 .web-jobs/
 
+# External memory-benchmark anchor: raw downloads and generated scenarios /
+# transcripts are rebuildable (scripts/import_*.py) and often large.
+datasets/external/*/raw/
+datasets/external/*/scenarios/
+
